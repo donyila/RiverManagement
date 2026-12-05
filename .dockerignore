@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.local
+.venv
+venv
+__pycache__
+*.pyc
+*.sqlite3
+.pgdata
+media
+backups
+staticfiles
+.pytest_cache
+*.log

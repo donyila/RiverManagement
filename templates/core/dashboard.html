@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% load core_extras static %}
+{% block title %}داشبورد | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">داشبورد مدیریت سوابق</h5>
+    <p class="text-muted small mb-0">خلاصه وضعیت سوابق شش بخش اطلاعاتی اداره مهندسی رودخانه</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+  <form method="get" action="{% url 'search' %}" class="d-flex gap-2">
+    <input type="search" name="q" class="form-control form-control-sm" placeholder="جستجوی سراسری در همه بخش‌ها…" style="min-width:230px">
+    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">جستجو</button>
+  </form>
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+    <select name="year" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">همه سال‌ها</option>
+      {% for y in years %}
+        <option value="{{ y }}" {% if year|stringformat:"s" == y|stringformat:"s" %}selected{% endif %}>{{ y|fa }}</option>
+      {% endfor %}
+    </select>
+    <select name="river" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">همه رودخانه‌ها</option>
+      {% for r in rivers %}
+        <option value="{{ r }}" {% if river == r %}selected{% endif %}>{{ r }}</option>
+      {% endfor %}
+    </select>
+    {% if year or river %}<a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-secondary">حذف فیلتر</a>{% endif %}
+  </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  {% for card in cards %}
+  <div class="col-12 col-sm-6 col-xl-4">
+    <div class="card section-card">
+      <div class="card-body d-flex flex-column gap-3">
+        <div class="d-flex align-items-start justify-content-between">
+          <div class="icon-box">{% include "partials/_icon.html" with name=card.icon %}</div>
+          <span class="badge-soft">{{ card.singular }}</span>
+        </div>
+        <div>
+          <h6 class="card-title">{{ card.title }}</h6>
+          <p class="text-muted small mb-0">{{ card.description }}</p>
+        </div>
+        <div class="d-flex align-items-end justify-content-between">
+          <div class="count">{{ card.count|fa }} <small>رکورد</small></div>
+          <a href="{% url 'record_list' card.key %}" class="btn btn-sm btn-primary btn-icon">
+            ورود به بخش
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="col-12"><div class="alert alert-warning">شما به هیچ بخشی دسترسی ندارید؛ با مدیر سیستم تماس بگیرید.</div></div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="card stat-tile h-100">
+      <div class="label">مجموع رکوردها</div>
+      <div class="value">{{ total_records|fa }} <small>رکورد</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-tile h-100">
+      <div class="label">مساحت آزادسازی شده</div>
+      <div class="value">{{ released_area|fa_num }} <small>هکتار</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-tile h-100">
+      <div class="label">فایل‌های پیوست</div>
+      <div class="value">{{ total_attachments|fa }} <small>فایل</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-tile h-100">
+      <div class="label">سال‌های دارای سابقه</div>
+      <div class="value">{{ years|length|fa }} <small>سال</small></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">سهم هر بخش از سوابق</div>
+      <div class="card-body"><div class="chart-box"><canvas id="sectionsChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">تعداد سوابق به تفکیک رودخانه</div>
+      <div class="card-body"><div class="chart-box"><canvas id="riversChart"></canvas></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-6">
+    <div class="card h-100">
+      <div class="card-header">روند سوابق به تفکیک سال شمسی</div>
+      <div class="card-body"><div class="chart-box"><canvas id="yearsChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between">
+        <span>آخرین رکوردهای ثبت‌شده</span>
+        <a href="{% url 'search' %}" class="btn btn-sm btn-outline-primary">جستجوی سراسری</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>بخش</th><th>شرح</th><th>تاریخ ثبت</th><th></th></tr></thead>
+          <tbody>
+          {% for item in recent %}
+            <tr>
+              <td><span class="section-tag">{{ item.section.title }}</span></td>
+              <td class="text-truncate" style="max-width:240px">{{ item.object }}</td>
+              <td class="num">{{ item.object.created_at|jalali_dt }}</td>
+              <td class="text-center">
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'record_detail' item.section.key item.object.pk %}">مشاهده</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4"><div class="empty-state">هنوز رکوردی ثبت نشده است.</div></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+  const sectionData = {{ section_chart|safe }};
+  const riverData = {{ river_chart|safe }};
+  const yearData = {{ year_chart|safe }};
+  const palette = window.HRCharts.palette;
+
+  new Chart(document.getElementById("sectionsChart"), {
+    type: "doughnut",
+    data: {
+      labels: sectionData.labels,
+      datasets: [{ data: sectionData.values, backgroundColor: palette, borderWidth: 2, borderColor: "#fff" }],
+    },
+    options: Object.assign(window.HRCharts.baseOptions(), { cutout: "58%" }),
+  });
+
+  new Chart(document.getElementById("riversChart"), {
+    type: "bar",
+    data: {
+      labels: riverData.labels,
+      datasets: [{ label: "تعداد سوابق", data: riverData.values, backgroundColor: palette[1], borderRadius: 6, maxBarThickness: 46 }],
+    },
+    options: Object.assign(window.HRCharts.baseOptions(), { plugins: { legend: { display: false } } }),
+  });
+
+  new Chart(document.getElementById("yearsChart"), {
+    type: "line",
+    data: {
+      labels: window.HRCharts.faLabels(yearData.labels),
+      datasets: [{
+        label: "تعداد سوابق",
+        data: yearData.values,
+        borderColor: palette[0],
+        backgroundColor: "rgba(31,78,90,.12)",
+        fill: true,
+        tension: .3,
+        pointRadius: 4,
+      }],
+    },
+    options: Object.assign(window.HRCharts.baseOptions(), { plugins: { legend: { display: false } } }),
+  });
+</script>
+{% endblock %}

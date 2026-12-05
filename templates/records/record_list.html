@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}{{ section.title }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">{{ section.title }}</h5>
+    <p class="text-muted small mb-0">{{ section.description }}</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'search' %}?section={{ section_key }}&q={{ q|urlencode }}" class="btn btn-sm btn-outline-secondary">جستجوی پیشرفته</a>
+    <a href="{% url 'record_export' section_key %}?{{ request.GET.urlencode }}" class="btn btn-sm btn-outline-primary">خروجی اکسل</a>
+    {% if can_edit %}
+      <a href="{% url 'record_create' section_key %}" class="btn btn-sm btn-primary btn-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        ثبت {{ section.singular }} جدید
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="q">جستجوی سریع</label>
+        <input type="search" class="form-control" id="q" name="q" value="{{ q }}" placeholder="بخشی از نام، منطقه، بایگانی و ...">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="river">رودخانه</label>
+        <select class="form-select" id="river" name="river">
+          <option value="">همه</option>
+          {% for r in rivers %}<option value="{{ r }}" {% if filters.river == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="year">سال شمسی</label>
+        <select class="form-select" id="year" name="year">
+          <option value="">همه</option>
+          {% for y in year_choices %}<option value="{{ y }}" {% if filters.year == y|stringformat:"s" %}selected{% endif %}>{{ y|fa }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if section.filters.violation_type %}
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="violation_type">نوع تخلف</label>
+        <select class="form-select" id="violation_type" name="violation_type">
+          <option value="">همه</option>
+          {% for v in violation_names %}<option value="{{ v }}" {% if filters.violation_type == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="per_page">تعداد</label>
+        <select class="form-select" id="per_page" name="per_page">
+          {% for size in page_sizes %}<option value="{{ size }}" {% if size == current_per_page %}selected{% endif %}>{{ size|fa }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary">اعمال فیلتر</button>
+        <a href="{% url 'record_list' section_key %}" class="btn btn-outline-secondary">پاک‌سازی</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>فهرست {{ section.title }}</span>
+    <span class="badge-soft">{{ total_count|fa }} رکورد</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          {% for col in section.list_fields %}
+            <th>
+              {% if col.0 == "row_number" %}
+                {{ col.1 }}
+              {% else %}
+                <a href="{% sort_url col.0 %}" class="text-reset text-decoration-none d-inline-flex align-items-center gap-1">
+                  {{ col.1 }}
+                  {% if sort_field == col.0 %}<span class="text-primary">{% if sort_dir == "asc" %}▲{% else %}▼{% endif %}</span>{% endif %}
+                </a>
+              {% endif %}
+            </th>
+          {% endfor %}
+          <th class="text-center">فایل‌ها</th>
+          <th class="text-center no-print">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in records %}
+          <tr>
+            {% for col in section.list_fields %}
+              <td class="{% if col.0 == 'row_number' or col.0 == 'persian_date' %}num{% endif %}">
+                {% if col.0 == "row_number" %}
+                  {{ record|attr:col.0|fa }}
+                {% else %}
+                  {{ record|attr:col.0|display }}
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="text-center num">
+              {% with count=record.attachments.all|length %}
+                {% if count %}<span class="badge-soft">{{ count|fa }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+              {% endwith %}
+            </td>
+            <td class="text-center no-print">
+              <div class="table-actions">
+                <a href="{% url 'record_detail' section_key record.pk %}" class="btn btn-sm btn-outline-primary" title="مشاهده جزئیات">مشاهده</a>
+                {% if can_edit %}
+                  <a href="{% url 'record_update' section_key record.pk %}" class="btn btn-sm btn-outline-secondary" title="ویرایش">ویرایش</a>
+                {% endif %}
+                {% if can_delete %}
+                  <a href="{% url 'record_delete' section_key record.pk %}" class="btn btn-sm btn-outline-danger" title="حذف">حذف</a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="{{ section.list_fields|length|add:2 }}">
+              <div class="empty-state">
+                <div>رکوردی مطابق شرایط جستجو یافت نشد.</div>
+                {% if can_edit %}<a href="{% url 'record_create' section_key %}" class="btn btn-sm btn-primary mt-2">ثبت اولین رکورد</a>{% endif %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "partials/_pagination.html" %}
+{% endblock %}

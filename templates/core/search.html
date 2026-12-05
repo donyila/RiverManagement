@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}جستجوی پیشرفته | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">جستجوی پیشرفته</h5>
+    <p class="text-muted small mb-0">جستجو در تمام بخش‌ها با ترکیب چند فیلتر به‌صورت هم‌زمان</p>
+  </div>
+  {% if searched %}
+    <a href="{% url 'report_export' %}?{{ query_string }}" class="btn btn-sm btn-outline-primary">خروجی اکسل نتایج</a>
+  {% endif %}
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get">
+      {% include "core/_filters.html" %}
+    </form>
+  </div>
+</div>
+
+{% if searched %}
+  <div class="card">
+    <div class="card-header flex-wrap justify-content-between gap-2">
+      <span>نتایج جستجو ({{ total|fa }} رکورد)</span>
+      <span class="d-flex flex-wrap gap-2">
+        {% for key, count in counts.items %}
+          {% if count %}<span class="badge-soft">{{ section_map|get_item:key }}: {{ count|fa }}</span>{% endif %}
+        {% endfor %}
+      </span>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>ردیف</th>
+            <th>بخش</th>
+            <th>شرح رکورد</th>
+            <th>تاریخ</th>
+            <th>رودخانه</th>
+            <th>منطقه – روستا</th>
+            <th>بایگانی</th>
+            <th class="text-center no-print">جزئیات</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in results %}
+            <tr>
+              <td class="num">{{ item.object|attr:"row_number"|fa }}</td>
+              <td><span class="section-tag">{{ item.section.title }}</span></td>
+              <td>{{ item.object }}</td>
+              <td class="num">{{ item.object.date|jalali }}</td>
+              <td>{{ item.object.river|display }}</td>
+              <td>{{ item.object.region|display }}</td>
+              <td>{{ item.object.archive_no|display }}</td>
+              <td class="text-center no-print">
+                <a href="{% url 'record_detail' item.section.key item.object.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8"><div class="empty-state">رکوردی مطابق فیلترهای انتخاب‌شده یافت نشد.</div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% include "partials/_pagination.html" %}
+{% else %}
+  <div class="alert alert-info">
+    برای شروع، بخش اطلاعاتی یا یکی از فیلترها را انتخاب و دکمه «اعمال فیلترها» را بزنید.
+    جستجو با بخشی از عبارت (مثلاً بخشی از نام متخلف) نیز انجام می‌شود.
+  </div>
+{% endif %}
+{% endblock %}

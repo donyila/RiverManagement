@@ -1,0 +1,480 @@
+"""فرم‌های ثبت و ویرایش شش بخش اطلاعاتی با اعتبارسنجی فارسی."""
+from __future__ import annotations
+
+import re
+
+from django import forms
+from django.core.exceptions import ValidationError
+
+from apps.core.constants import (
+    OTHER_VALUE,
+    RIVER_CHOICES,
+    RIVER_FORM_CHOICES,
+    VIOLATION_CHOICES,
+    VIOLATION_FORM_CHOICES,
+    VIOLATION_NAMES,
+)
+from apps.core.jalali import normalize_digits, normalize_persian_text, to_jalali
+
+from . import models
+from .attachments import validate_upload
+
+
+# --------------------------------------------------------------- کنترل تاریخ
+class JalaliDateInput(forms.TextInput):
+    def __init__(self, attrs=None):
+        base = {
+            "class": "form-control jalali-date",
+            "data-jalali": "1",
+            "autocomplete": "off",
+            "placeholder": "۱۴۰۳/۰۵/۱۲",
+            "dir": "ltr",
+            "inputmode": "numeric",
+        }
+        if attrs:
+            base.update(attrs)
+        super().__init__(base)
+
+
+class JalaliDateField(forms.Field):
+    """فیلد تاریخ که ورودی شمسی می‌گیرد و تاریخ میلادی ذخیره می‌کند."""
+
+    widget = JalaliDateInput
+    default_error_messages = {"invalid": "تاریخ وارد شده معتبر نیست."}
+
+    def to_python(self, value):
+        if value in self.empty_values:
+            return None
+        return normalize_digits(value)
+
+    def clean(self, value):
+        value = self.to_python(value)
+        if value in self.empty_values:
+            return None
+        from apps.core.jalali import parse_jalali
+
+        return parse_jalali(value, self.label or "تاریخ")
+
+
+# ------------------------------------------------------------- فیلد چند فایلی
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """پذیرش یک یا چند فایل در یک ورودی."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        if isinstance(data, (list, tuple)):
+            return [super(MultipleFileField, self).clean(item, initial) for item in data if item]
+        if data in self.empty_values:
+            return []
+        return [super().clean(data, initial)]
+
+
+# --------------------------------------------------------------------- ابزارها
+def existing_values(field: str) -> list[str]:
+    """مقادیر سفارشی ثبت‌شده در پایگاه داده برای فهرست‌های کشویی."""
+    values: set[str] = set()
+    model_fields = {
+        "river": (models.Announcement, models.Visit, models.Inquiry, models.Samab, models.Judicial, models.Release),
+        "violation_type": (models.Announcement, models.Judicial, models.Release),
+    }
+    for model in model_fields.get(field, ()):
+        values.update(
+            model.objects.exclude(**{field: ""}).values_list(field, flat=True).distinct()[:200]
+        )
+    return sorted(values)
+
+
+def choices_with_custom(base_choices, field: str):
+    names = [value for value, _ in base_choices]
+    for value in existing_values(field):
+        if value not in names:
+            names.append(value)
+    return [(value, value) for value in names] + [(OTHER_VALUE, "سایر")]
+
+
+class BaseRecordForm(forms.ModelForm):
+    """فرم پایه مشترک: تاریخ شمسی، رودخانه با گزینه سایر و فایل‌های پیوست."""
+
+    date = JalaliDateField(label="تاریخ")
+    river = forms.ChoiceField(label="رودخانه", choices=RIVER_FORM_CHOICES)
+    river_other = forms.CharField(
+        label="نام رودخانه (سایر)",
+        required=False,
+        max_length=120,
+        widget=forms.TextInput(
+            attrs={"placeholder": "نام رودخانه را وارد کنید", "data-other-input": "river"}
+        ),
+    )
+    files = MultipleFileField(
+        label="فایل پیوست",
+        required=False,
+        widget=MultipleFileInput(attrs={"multiple": True}),
+        help_text="می‌توانید چند فایل انتخاب کنید. فرمت‌های مجاز: PDF، DOC، DOCX، XLS، XLSX، JPG، JPEG، PNG",
+    )
+    remove_attachments = forms.MultipleChoiceField(
+        label="حذف فایل‌های موجود",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        choices=(),
+    )
+
+    OTHER_PAIRS = {"river": "river_other", "violation_type": "violation_type_other"}
+
+    NUMERIC_FIELDS = ("utm_x", "utm_y", "subscription_no", "released_area")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._normalize_numeric_fields()
+        self.fields["river"].choices = choices_with_custom(RIVER_CHOICES, "river")
+        if "violation_type" in self.fields:
+            self.fields["violation_type"].choices = choices_with_custom(VIOLATION_CHOICES, "violation_type")
+
+        instance = self.instance
+        if instance and instance.pk:
+            if instance.date:
+                self.initial["date"] = to_jalali(instance.date).strftime("%Y/%m/%d")
+            river = (instance.river or "").strip()
+            standard_rivers = [value for value, _ in RIVER_CHOICES]
+            if river and river not in standard_rivers:
+                self.initial["river"] = OTHER_VALUE
+                self.initial["river_other"] = river
+            violation = getattr(instance, "violation_type", "") or ""
+            if violation and violation not in VIOLATION_NAMES:
+                self.initial["violation_type"] = OTHER_VALUE
+                self.initial["violation_type_other"] = violation
+            self.fields["remove_attachments"].choices = [
+                (str(att.pk), att.original_name) for att in instance.attachments.all()
+            ]
+
+        self._apply_bootstrap()
+
+    def _normalize_numeric_fields(self):
+        """تبدیل ارقام فارسی و جداکننده‌ها پیش از اعتبارسنجی فیلدهای عددی."""
+        for name in self.NUMERIC_FIELDS:
+            if name not in self.fields:
+                continue
+            field = self.fields[name]
+            original_clean = field.clean
+
+            def clean(value, _original=original_clean, _field=field):
+                if isinstance(value, str):
+                    value = (
+                        normalize_digits(value)
+                        .replace("٬", ",")
+                        .replace("٫", ".")
+                        .strip()
+                    )
+                    invalid_message = _field.error_messages.get("invalid", "عدد وارد شده معتبر نیست.")
+                    # جداکننده هزارگان فقط با گروه‌بندی درست پذیرفته می‌شود؛
+                    # مثلاً «12,5» خطاست و نباید بی‌صدا به ۱۲۵ تبدیل شود.
+                    if "," in value:
+                        if not re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?", value):
+                            raise ValidationError(invalid_message)
+                        value = value.replace(",", "")
+                    # فقط عدد اعشاری معمول پذیرفته می‌شود (نه نماد علمی مانند 1e5)
+                    if value and not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", value):
+                        raise ValidationError(invalid_message)
+                return _original(value)
+
+            field.clean = clean
+
+    # ---------------------------------------------------------------- ظاهر
+    def _apply_bootstrap(self):
+        for name, field in self.fields.items():
+            widget = field.widget
+            if isinstance(widget, forms.CheckboxInput):
+                widget.attrs["class"] = "form-check-input"
+                continue
+            if isinstance(widget, forms.CheckboxSelectMultiple):
+                continue
+            css = widget.attrs.get("class", "")
+            kind = " form-select" if isinstance(widget, forms.Select) else " form-control"
+            if kind.strip() not in css:
+                widget.attrs["class"] = f"{css}{kind}".strip()
+            if field.required and not isinstance(widget, forms.HiddenInput):
+                widget.attrs["required"] = "required"
+            if field.help_text:
+                widget.attrs.setdefault("aria-describedby", f"help_{name}")
+
+    # ------------------------------------------------------------ اعتبارسنجی
+    def clean(self):
+        cleaned = super().clean()
+        for field_name, other_name in self.OTHER_PAIRS.items():
+            if field_name not in self.fields:
+                continue
+            value = (cleaned.get(field_name) or "").strip()
+            if value == OTHER_VALUE:
+                custom = normalize_persian_text(cleaned.get(other_name) or "")
+                if not custom:
+                    message = (
+                        "نام رودخانه را وارد کنید." if field_name == "river" else "نوع تخلف را وارد کنید."
+                    )
+                    self.add_error(other_name, message)
+                else:
+                    cleaned[field_name] = custom
+            elif value:
+                cleaned[field_name] = normalize_persian_text(value)
+        return cleaned
+
+    def clean_files(self):
+        files = self.cleaned_data.get("files") or []
+        errors = []
+        for uploaded in files:
+            try:
+                validate_upload(uploaded)
+            except ValidationError as exc:
+                errors.extend(exc.messages)
+        if errors:
+            raise ValidationError(errors)
+        return files
+
+    # ------------------------------------------------------------- ذخیره‌سازی
+    def save(self, commit=True):
+        record = super().save(commit=False)
+        if not record.pk:
+            user = getattr(self, "current_user", None)
+            record.created_by = user
+        record.updated_by = getattr(self, "current_user", None)
+        if commit:
+            record.save()
+        return record
+
+
+class SamirChoiceField(forms.TypedChoiceField):
+    """فهرست دو گزینه‌ای ثبت سامیر با نمایش صحیح مقدار ذخیره‌شده."""
+
+    def prepare_value(self, value):
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        return super().prepare_value(value)
+
+
+class ViolationFieldMixin(forms.Form):
+    """افزودن فیلد نوع تخلف با گزینه سایر به فرم‌های مرتبط."""
+
+    violation_type = forms.ChoiceField(label="نوع تخلف", choices=VIOLATION_FORM_CHOICES)
+    violation_type_other = forms.CharField(
+        label="نوع تخلف (سایر)",
+        required=False,
+        max_length=150,
+        widget=forms.TextInput(
+            attrs={"placeholder": "نوع تخلف را وارد کنید", "data-other-input": "violation_type"}
+        ),
+    )
+
+
+# ------------------------------------------------------------------- اخطاریه‌ها
+class AnnouncementForm(BaseRecordForm):
+    class Meta:
+        model = models.Announcement
+        fields = [
+            "violator_name",
+            "date",
+            "river",
+            "utm_x",
+            "utm_y",
+            "region",
+            "violation_type",
+            "issuer_name",
+            "archive_no",
+        ]
+        widgets = {
+            "violator_name": forms.TextInput(attrs={"placeholder": "نام و نام خانوادگی متخلف"}),
+            "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
+            "issuer_name": forms.TextInput(attrs={"placeholder": "نام صادر کننده اخطاریه"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+    utm_x = forms.DecimalField(
+        label="UTM-X",
+        max_digits=14,
+        decimal_places=4,
+        widget=forms.TextInput(
+            attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 502345.67", "data-numeric": "decimal"}
+        ),
+        error_messages={
+            "invalid": "UTM-X باید عدد باشد؛ در صورت نیاز از ممیز (اعشار) استفاده کنید.",
+            "required": "وارد کردن UTM-X الزامی است.",
+        },
+    )
+    utm_y = forms.DecimalField(
+        label="UTM-Y",
+        max_digits=14,
+        decimal_places=4,
+        widget=forms.TextInput(
+            attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 3345678.12", "data-numeric": "decimal"}
+        ),
+        error_messages={
+            "invalid": "UTM-Y باید عدد باشد؛ در صورت نیاز از ممیز (اعشار) استفاده کنید.",
+            "required": "وارد کردن UTM-Y الزامی است.",
+        },
+    )
+    violation_type = forms.ChoiceField(label="نوع تخلف", choices=VIOLATION_FORM_CHOICES)
+    violation_type_other = forms.CharField(
+        label="نوع تخلف (سایر)",
+        required=False,
+        max_length=150,
+        widget=forms.TextInput(
+            attrs={"placeholder": "نوع تخلف را وارد کنید", "data-other-input": "violation_type"}
+        ),
+    )
+
+
+# ---------------------------------------------------------------------- بازدید
+class VisitForm(BaseRecordForm):
+    class Meta:
+        model = models.Visit
+        fields = [
+            "visit_location",
+            "date",
+            "river",
+            "inspector_name",
+            "driver_name",
+            "archive_no",
+        ]
+        widgets = {
+            "visit_location": forms.TextInput(attrs={"placeholder": "محل بازدید"}),
+            "inspector_name": forms.TextInput(attrs={"placeholder": "نام کارشناس بازدید کننده"}),
+            "driver_name": forms.TextInput(attrs={"placeholder": "نام راننده"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+
+
+# -------------------------------------------------------------------- استعلام
+class InquiryForm(BaseRecordForm):
+    class Meta:
+        model = models.Inquiry
+        fields = [
+            "applicant_name",
+            "date",
+            "river",
+            "region",
+            "reference_authority",
+            "samir_registered",
+            "registered_by",
+            "archive_no",
+        ]
+        widgets = {
+            "applicant_name": forms.TextInput(attrs={"placeholder": "نام متقاضی"}),
+            "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
+            "reference_authority": forms.TextInput(attrs={"placeholder": "مرجع استعلام گیرنده"}),
+            "registered_by": forms.TextInput(attrs={"placeholder": "کاربر ثبت کننده"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+
+    samir_registered = SamirChoiceField(
+        label="ثبت سامیر",
+        choices=[("yes", "ثبت گردید"), ("no", "ثبت نگردید")],
+        coerce=lambda value: value == "yes",
+        empty_value=None,
+        widget=forms.Select,
+        error_messages={"required": "وضعیت ثبت سامیر را انتخاب کنید.", "invalid_choice": "گزینه معتبر نیست."},
+    )
+
+
+# ----------------------------------------------------------------------- ساماب
+class SamabForm(BaseRecordForm):
+    class Meta:
+        model = models.Samab
+        fields = [
+            "applicant_name",
+            "date",
+            "river",
+            "region",
+            "subscription_no",
+            "opinion_no",
+            "registered_by",
+            "archive_no",
+        ]
+        widgets = {
+            "applicant_name": forms.TextInput(attrs={"placeholder": "نام متقاضی"}),
+            "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
+            "opinion_no": forms.TextInput(attrs={"placeholder": "شماره نظریه"}),
+            "registered_by": forms.TextInput(attrs={"placeholder": "کاربر ثبت کننده"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+
+    subscription_no = forms.IntegerField(
+        label="شماره اشتراک",
+        min_value=0,
+        max_value=9223372036854775807,
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "dir": "ltr", "placeholder": "فقط عدد صحیح", "data-numeric": "integer"}
+        ),
+        error_messages={
+            "invalid": "شماره اشتراک باید عدد صحیح باشد.",
+            "required": "وارد کردن شماره اشتراک الزامی است.",
+            "min_value": "شماره اشتراک نمی‌تواند منفی باشد.",
+            "max_value": "شماره اشتراک از محدوده مجاز بزرگ‌تر است.",
+        },
+    )
+
+
+# -------------------------------------------------------------- اقدامات قضایی
+class JudicialForm(ViolationFieldMixin, BaseRecordForm):
+    class Meta:
+        model = models.Judicial
+        fields = [
+            "violator_name",
+            "date",
+            "river",
+            "region",
+            "violation_type",
+            "last_status",
+            "archive_no",
+        ]
+        widgets = {
+            "violator_name": forms.TextInput(attrs={"placeholder": "نام و نام خانوادگی متخلف"}),
+            "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
+            "last_status": forms.TextInput(attrs={"placeholder": "آخرین وضعیت پرونده"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+
+
+# -------------------------------------------------------------------- آزادسازی
+class ReleaseForm(ViolationFieldMixin, BaseRecordForm):
+    class Meta:
+        model = models.Release
+        fields = [
+            "violator_name",
+            "date",
+            "river",
+            "region",
+            "violation_type",
+            "released_area",
+            "registered_by",
+            "archive_no",
+        ]
+        widgets = {
+            "violator_name": forms.TextInput(attrs={"placeholder": "نام و نام خانوادگی متخلف"}),
+            "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
+            "registered_by": forms.TextInput(attrs={"placeholder": "کاربر ثبت کننده"}),
+            "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
+        }
+
+    released_area = forms.DecimalField(
+        label="مساحت آزادسازی شده (هکتار)",
+        max_digits=14,
+        decimal_places=2,
+        min_value=0,
+        widget=forms.TextInput(
+            attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+        ),
+        error_messages={
+            "invalid": "مساحت آزادسازی شده باید عدد باشد (ممیز اعشار با نقطه).",
+            "required": "وارد کردن مساحت آزادسازی شده الزامی است.",
+            "min_value": "مساحت آزادسازی شده نمی‌تواند منفی باشد.",
+        },
+    )
+
+
+def form_for_section(section_key: str):
+    from .registry import SECTIONS, form_for
+
+    return form_for(SECTIONS[section_key])

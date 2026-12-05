@@ -1,0 +1,28 @@
+# پایتون
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# تنظیمات محلی و اسرار
+.env
+.env.local
+*.sqlite3
+.pgdata/
+
+# فایل‌های آپلود و پشتیبان
+media/
+backups/
+staticfiles/
+
+# ابزارها
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store
+*.log
+
+# خروجی‌های بررسی رابط کاربری
+artifacts/

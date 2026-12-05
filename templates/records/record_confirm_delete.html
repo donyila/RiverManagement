@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}حذف {{ section.singular }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-7">
+    <div class="card border-danger">
+      <div class="card-header text-danger">تأیید حذف رکورد</div>
+      <div class="card-body">
+        <p class="mb-3">
+          آیا از حذف این رکورد اطمینان دارید؟ این عملیات قابل بازگشت نیست و تمام فایل‌های پیوست آن نیز حذف می‌شود.
+        </p>
+        <div class="detail-grid mb-3">
+          <div class="detail-item"><span class="label">بخش</span><span class="value">{{ section.title }}</span></div>
+          <div class="detail-item"><span class="label">شرح رکورد</span><span class="value">{{ record }}</span></div>
+          <div class="detail-item"><span class="label">تاریخ</span><span class="value">{{ record.date|jalali }}</span></div>
+          <div class="detail-item"><span class="label">رودخانه</span><span class="value">{{ record.river|display }}</span></div>
+          <div class="detail-item"><span class="label">تعداد فایل پیوست</span><span class="value">{{ record.attachments.count|fa }}</span></div>
+        </div>
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-danger px-4">بله، حذف شود</button>
+            <a href="{% url 'record_detail' section_key record.pk %}" class="btn btn-outline-secondary">انصراف</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

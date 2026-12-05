@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}گزارش‌گیری | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">گزارش‌گیری و خروجی اکسل</h5>
+    <p class="text-muted small mb-0">فیلترهای مورد نظر را انتخاب کنید؛ گزارش دقیقاً بر اساس همین فیلترها تهیه می‌شود.</p>
+  </div>
+  <a href="{% url 'report_export' %}?{{ query_string }}" class="btn btn-sm btn-primary">دریافت خروجی اکسل (XLSX)</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get">
+      {% include "core/_filters.html" %}
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>خلاصه گزارش بر اساس فیلترهای فعلی</span>
+    <span class="badge-soft">مجموع: {{ total|fa }} رکورد</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>بخش اطلاعاتی</th><th>تعداد رکورد</th><th class="text-center no-print">خروجی مستقل این بخش</th></tr>
+      </thead>
+      <tbody>
+        {% for row in summary %}
+          <tr>
+            <td>{{ row.section.title }}</td>
+            <td class="num">{{ row.count|fa }}</td>
+            <td class="text-center no-print">
+              <a class="btn btn-sm btn-outline-primary"
+                 href="{% url 'record_export' row.section.key %}?{{ query_string }}">دریافت اکسل</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3"><div class="empty-state">بخشی برای گزارش در دسترس نیست.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body border-top">
+    <div class="help-inline">
+      فایل اکسل با عنوان فارسی ستون‌ها، تاریخ شمسی، فعال بودن فیلتر خودکار، ثابت بودن ردیف عنوان و راست‌چین بودن سلول‌ها تهیه می‌شود.
+    </div>
+  </div>
+</div>
+{% endblock %}

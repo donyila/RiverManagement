@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% load core_extras static %}
+{% block title %}آمار و اطلاعات | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">داشبورد آماری</h5>
+    <p class="text-muted small mb-0">آمار تجمیعی سوابق به تفکیک سال شمسی و رودخانه</p>
+  </div>
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+    <select name="year" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">همه سال‌ها</option>
+      {% for y in years %}<option value="{{ y }}" {% if year|stringformat:"s" == y|stringformat:"s" %}selected{% endif %}>{{ y|fa }}</option>{% endfor %}
+    </select>
+    <select name="river" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">همه رودخانه‌ها</option>
+      {% for r in rivers %}<option value="{{ r }}" {% if river == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    {% if year or river %}<a href="{% url 'stats' %}" class="btn btn-sm btn-outline-secondary">حذف فیلتر</a>{% endif %}
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  {% for card in cards %}
+    <div class="col-6 col-lg-4 col-xl-2">
+      <div class="card stat-tile h-100">
+        <div class="label">{{ card.title }}</div>
+        <div class="value">{{ card.count|fa }}</div>
+      </div>
+    </div>
+  {% endfor %}
+  <div class="col-6 col-lg-4 col-xl-2">
+    <div class="card stat-tile h-100" style="border-color:#cfe3e6">
+      <div class="label">مساحت آزادسازی (هکتار)</div>
+      <div class="value">{{ released_area|fa_num }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">سهم بخش‌ها</div>
+      <div class="card-body"><div class="chart-box"><canvas id="sectionsChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">سوابق به تفکیک رودخانه</div>
+      <div class="card-body"><div class="chart-box"><canvas id="riversChart"></canvas></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header">سوابق به تفکیک سال شمسی</div>
+  <div class="card-body"><div class="chart-box"><canvas id="yearsChart"></canvas></div></div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header">جدول تفکیکی رودخانه و بخش</div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>رودخانه</th>
+          {% for key, title in section_titles.items %}<th>{{ title }}</th>{% endfor %}
+          <th>مجموع</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in by_river %}
+          <tr>
+            <td>{{ row.river }}</td>
+            {% for key, title in section_titles.items %}
+              <td class="num">{{ row.sections|get_item:key|fa }}</td>
+            {% endfor %}
+            <td class="num fw-bold">{{ row.total|fa }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8"><div class="empty-state">داده‌ای برای نمایش وجود ندارد.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">جدول تفکیکی سال و بخش</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>سال</th>
+              {% for key, title in section_titles.items %}<th>{{ title }}</th>{% endfor %}
+              <th>مجموع</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in by_year %}
+              <tr>
+                <td class="num">{{ row.label }}</td>
+                {% for key, title in section_titles.items %}<td class="num">{{ row.sections|get_item:key|fa }}</td>{% endfor %}
+                <td class="num fw-bold">{{ row.total|fa }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="8"><div class="empty-state">داده‌ای برای نمایش وجود ندارد.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">مساحت آزادسازی شده به تفکیک رودخانه (هکتار)</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>رودخانه</th><th>مساحت (هکتار)</th></tr></thead>
+          <tbody>
+            {% for row in released_by_river %}
+              <tr><td>{{ row.river }}</td><td class="num">{{ row.total|fa_num }}</td></tr>
+            {% empty %}
+              <tr><td colspan="2"><div class="empty-state">عملیات آزادسازی ثبت نشده است.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+  const sectionData = {{ section_chart|safe }};
+  const riverData = {{ river_chart|safe }};
+  const yearData = {{ year_chart|safe }};
+  const palette = window.HRCharts.palette;
+
+  new Chart(document.getElementById("sectionsChart"), {
+    type: "pie",
+    data: { labels: sectionData.labels, datasets: [{ data: sectionData.values, backgroundColor: palette, borderWidth: 2, borderColor: "#fff" }] },
+    options: window.HRCharts.baseOptions(),
+  });
+
+  new Chart(document.getElementById("riversChart"), {
+    type: "bar",
+    data: { labels: riverData.labels, datasets: [{ label: "تعداد سوابق", data: riverData.values, backgroundColor: palette[1], borderRadius: 6, maxBarThickness: 46 }] },
+    options: Object.assign(window.HRCharts.baseOptions(), { plugins: { legend: { display: false } } }),
+  });
+
+  new Chart(document.getElementById("yearsChart"), {
+    type: "bar",
+    data: { labels: window.HRCharts.faLabels(yearData.labels), datasets: [{ label: "تعداد سوابق", data: yearData.values, backgroundColor: palette[2], borderRadius: 6, maxBarThickness: 40 }] },
+    options: Object.assign(window.HRCharts.baseOptions(), { plugins: { legend: { display: false } } }),
+  });
+</script>
+{% endblock %}

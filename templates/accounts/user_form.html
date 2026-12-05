@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}{{ page_title }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h5 class="mb-0">{{ page_title }}</h5>
+  <a href="{% url 'user_list' %}" class="btn btn-sm btn-outline-secondary">بازگشت به فهرست کاربران</a>
+</div>
+
+{% if form.errors %}
+  <div class="alert alert-danger">لطفاً خطاهای مشخص‌شده را برطرف کنید.</div>
+{% endif %}
+
+<form method="post" data-loading="true" novalidate>
+  {% csrf_token %}
+  <div class="card">
+    <div class="card-header">اطلاعات حساب کاربری</div>
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.username %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.full_name %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.role %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.phone %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.password %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.password_confirm %}</div>
+        <div class="col-12 col-md-6">
+          <div class="form-check mt-2">
+            {{ form.can_edit }}
+            <label class="form-check-label" for="{{ form.can_edit.id_for_label }}">{{ form.can_edit.label }}</label>
+          </div>
+          <div class="form-check">
+            {{ form.is_active }}
+            <label class="form-check-label" for="{{ form.is_active.id_for_label }}">حساب فعال باشد</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">{{ form.allowed_sections.label }}</label>
+          <div class="row g-2">
+            {% for checkbox in form.allowed_sections %}
+              <div class="col-12 col-sm-6 col-lg-4">
+                <div class="form-check">
+                  {{ checkbox.tag }}
+                  <label class="form-check-label" for="{{ checkbox.id_for_label }}">{{ checkbox.choice_label }}</label>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% if form.allowed_sections.errors %}
+            <div class="invalid-feedback d-block">{{ form.allowed_sections.errors }}</div>
+          {% endif %}
+          <div class="form-text">{{ form.allowed_sections.help_text }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-primary px-4">ذخیره</button>
+    <a href="{% url 'user_list' %}" class="btn btn-outline-secondary">انصراف</a>
+  </div>
+</form>
+{% endblock %}

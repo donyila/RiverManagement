@@ -1,0 +1,10 @@
+{% if messages %}
+<div class="messages-wrap">
+  {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}success{% elif message.tags == 'warning' %}warning{% else %}info{% endif %} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" aria-label="بستن"></button>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}ورود به سامانه | {{ app_short }}{% endblock %}
+{% block auth_content %}
+<div class="auth-wrapper">
+  <div class="auth-card card">
+    <div class="auth-head">
+      <div class="brand-mark">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M3 8c2 0 2 1.5 4 1.5S9 8 11 8s2 1.5 4 1.5S17 8 19 8s2 1 2 1"/>
+          <path d="M3 14c2 0 2 1.5 4 1.5S9 14 11 14s2 1.5 4 1.5S17 14 19 14s2 1 2 1"/>
+          <path d="M3 20c2 0 2 1 4 1s2-1 4-1 2 1 4 1 2-1 4-1"/>
+        </svg>
+      </div>
+      <h5 class="mb-1">سامانه مدیریت اطلاعات رودخانه‌ها</h5>
+      <p class="text-muted small mb-0">اداره مهندسی رودخانه و حریم‌بانی</p>
+    </div>
+    <div class="auth-body">
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <form method="post" action="{% url 'login' %}" data-loading="true" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+          {{ form.username }}
+          {% for error in form.username.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+          {{ form.password }}
+          {% for error in form.password.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary w-100 py-2">ورود به سامانه</button>
+      </form>
+      <p class="text-center text-muted small mt-4 mb-0">
+        دسترسی به این سامانه تنها برای کاربران مجاز امکان‌پذیر است.
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: river_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-river_management}
+      POSTGRES_USER: ${POSTGRES_USER:-river_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?لطفاً POSTGRES_PASSWORD را در فایل .env تعیین کنید}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-river_user} -d ${POSTGRES_DB:-river_management}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    ports:
+      - "${DB_EXPOSE_PORT:-5433}:5432"
+
+  web:
+    build: .
+    container_name: river_web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/media
+      - backup_data:/app/backups
+      - static_data:/app/staticfiles
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+
+volumes:
+  pgdata:
+  media_data:
+  backup_data:
+  static_data:

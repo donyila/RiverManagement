@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}پشتیبان‌گیری | {{ app_short }}{% endblock %}
+
+{% block content %}
+<h5 class="mb-1">پشتیبان‌گیری و بازیابی</h5>
+<p class="text-muted small mb-3">نسخه پشتیبان شامل تمام داده‌های پایگاه داده و فایل‌های پیوست است.</p>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">تهیه نسخه پشتیبان جدید</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'backup_create' %}" data-loading="true">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label" for="note">توضیح (اختیاری)</label>
+            <input type="text" class="form-control" id="note" name="note" placeholder="مثلاً پشتیبان پایان ماه">
+          </div>
+          <button type="submit" class="btn btn-primary">ایجاد نسخه پشتیبان</button>
+        </form>
+        <hr>
+        <p class="help-inline mb-0">
+          فایل‌های پشتیبان در پوشه <code>backups</code> سرور ذخیره می‌شوند و از همین صفحه قابل دریافت هستند.
+        </p>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">بازیابی از فایل پشتیبان</div>
+      <div class="card-body">
+        <div class="alert alert-warning py-2 small">
+          در بازیابی، رکوردهای فعلی شش بخش با محتوای نسخه پشتیبان جایگزین می‌شوند. پیش از بازیابی به‌صورت خودکار یک نسخه پشتیبان ایمنی تهیه می‌شود.
+        </div>
+        <form method="post" action="{% url 'backup_restore' %}" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ upload_form.backup_file.id_for_label }}">{{ upload_form.backup_file.label }}</label>
+            {{ upload_form.backup_file }}
+            {% for error in upload_form.backup_file.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <button type="submit" class="btn btn-outline-danger">بازیابی نسخه پشتیبان</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>نسخه‌های پشتیبان موجود</span>
+    <span class="badge-soft">{{ backups|length|fa }} فایل</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>نام فایل</th><th>تاریخ تهیه</th><th>تهیه‌کننده</th><th>رکوردها</th><th>حجم</th><th class="text-center no-print">عملیات</th></tr>
+      </thead>
+      <tbody>
+        {% for backup in backups %}
+          <tr>
+            <td dir="ltr" class="text-end">{{ backup.name }}</td>
+            <td class="num">{{ backup.created_at|default:backup.modified|jalali_dt }}</td>
+            <td>{{ backup.created_by|default:"—" }}</td>
+            <td class="num">{{ backup.records|default_if_none:"—"|fa }}</td>
+            <td class="num">{{ backup.size|fa_num }} بایت</td>
+            <td class="text-center no-print">
+              <div class="table-actions">
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'backup_download' backup.name %}">دریافت</a>
+                <form method="post" action="{% url 'backup_delete' backup.name %}" onsubmit="return confirm('فایل پشتیبان حذف شود؟');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6"><div class="empty-state">هنوز نسخه پشتیبانی تهیه نشده است.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

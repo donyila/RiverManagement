@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}جزئیات {{ section.singular }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">جزئیات {{ section.singular }}</h5>
+    <p class="text-muted small mb-0">{{ record }}</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'record_list' section_key %}" class="btn btn-sm btn-outline-secondary">بازگشت به فهرست</a>
+    {% if can_edit %}<a href="{% url 'record_update' section_key record.pk %}" class="btn btn-sm btn-primary">ویرایش</a>{% endif %}
+    {% if can_delete %}<a href="{% url 'record_delete' section_key record.pk %}" class="btn btn-sm btn-outline-danger">حذف</a>{% endif %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">چاپ</button>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">اطلاعات ثبت‌شده</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      {% for label, field_name in detail_fields %}
+        <div class="detail-item">
+          <span class="label">{{ label }}</span>
+          <span class="value">
+            {% if field_name == "released_area_display" %}{{ released_area|fa_num }} هکتار
+            {% else %}{{ record|attr:field_name|display }}{% endif %}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-7">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between">
+        <span>فایل‌های پیوست</span>
+        <span class="badge-soft">{{ attachments|length|fa }} فایل</span>
+      </div>
+      <div class="card-body">
+        {% for attachment in attachments %}
+          <div class="attachment-item">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2f7d8c" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+            <div>
+              <div class="small">{{ attachment.original_name }}</div>
+              <div class="meta">{{ attachment.size_display }} — بارگذاری: {{ attachment.uploaded_by.display_name|default:"—" }} — {{ attachment.uploaded_at|jalali_dt }}</div>
+            </div>
+            <div class="actions">
+              <a href="{% url 'attachment_download' attachment.pk %}" class="btn btn-sm btn-primary">دانلود</a>
+            </div>
+          </div>
+        {% empty %}
+          <div class="empty-state">برای این رکورد فایل پیوستی بارگذاری نشده است.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header">مشخصات سیستمی</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-item"><span class="label">شناسه رکورد</span><span class="value">{{ record.pk|fa }}</span></div>
+          <div class="detail-item"><span class="label">کاربر ایجادکننده</span><span class="value">{{ record.created_by.display_name|default:"—" }}</span></div>
+          <div class="detail-item"><span class="label">تاریخ و ساعت ایجاد</span><span class="value">{{ record.created_at|jalali_dt }}</span></div>
+          <div class="detail-item"><span class="label">کاربر آخرین ویرایش</span><span class="value">{{ record.updated_by.display_name|default:"—" }}</span></div>
+          <div class="detail-item"><span class="label">آخرین ویرایش</span><span class="value">{{ record.updated_at|jalali_dt }}</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">تاریخچه تغییرات این رکورد</div>
+      <div class="card-body">
+        <ul class="timeline">
+          {% for log in history %}
+            <li>
+              <strong>{{ log.get_action_display }}</strong>
+              {% if log.description %}— {{ log.description }}{% endif %}
+              <div class="text-muted" style="font-size:.74rem">
+                {{ log.user.display_name|default:"سیستم" }} — {{ log.created_at|jalali_dt }}
+              </div>
+            </li>
+          {% empty %}
+            <li class="text-muted">رویدادی برای این رکورد ثبت نشده است.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}{% if is_update %}ویرایش{% else %}ثبت{% endif %} {{ section.singular }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">{% if is_update %}ویرایش {{ section.singular }}{% else %}ثبت {{ section.singular }} جدید{% endif %}</h5>
+    <p class="text-muted small mb-0">{{ section.title }} — همه فیلدهای ستاره‌دار الزامی هستند.</p>
+  </div>
+  <a href="{% url 'record_list' section_key %}" class="btn btn-sm btn-outline-secondary">بازگشت به فهرست</a>
+</div>
+
+{% if form.errors %}
+<div class="alert alert-danger">
+  <strong>فرم تکمیل نشده است:</strong> لطفاً خطاهای مشخص‌شده در فیلدها را برطرف کنید.
+  {% if form.non_field_errors %}<div class="mt-1">{{ form.non_field_errors }}</div>{% endif %}
+</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" data-loading="true" novalidate>
+  {% csrf_token %}
+  <div class="card">
+    <div class="card-header">اطلاعات {{ section.singular }}</div>
+    <div class="card-body">
+      <div class="row g-2">
+        {% for field in form %}
+          {% if field.name == "river" %}
+            <div class="col-12 col-md-6">
+              {% include "partials/_field.html" with field=field %}
+              <div class="other-field">
+                {% include "partials/_field.html" with field=form.river_other %}
+              </div>
+            </div>
+          {% elif field.name == "violation_type" %}
+            <div class="col-12 col-md-6">
+              {% include "partials/_field.html" with field=field %}
+              <div class="other-field">
+                {% include "partials/_field.html" with field=form.violation_type_other %}
+              </div>
+            </div>
+          {% elif field.name == "river_other" or field.name == "violation_type_other" or field.name == "files" or field.name == "remove_attachments" %}
+          {% elif field.name == "region" or field.name == "last_status" or field.name == "visit_location" %}
+            <div class="col-12">{% include "partials/_field.html" with field=field %}</div>
+          {% else %}
+            <div class="col-12 col-md-6">{% include "partials/_field.html" with field=field %}</div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card mt-3">
+    <div class="card-header d-flex justify-content-between">
+      <span>فایل‌های پیوست</span>
+      <span class="help-inline">حداکثر حجم هر فایل: {{ max_size_mb|fa }} مگابایت</span>
+    </div>
+    <div class="card-body">
+      {% if is_update and object.attachment_list %}
+        <div class="mb-3">
+          <div class="form-label">فایل‌های بارگذاری‌شده (برای حذف، علامت بزنید)</div>
+          {% for attachment in object.attachment_list %}
+            <div class="form-check d-flex align-items-center gap-2 py-1">
+              <input class="form-check-input" type="checkbox" name="remove_attachments"
+                     value="{{ attachment.pk }}" id="att_{{ attachment.pk }}">
+              <label class="form-check-label small" for="att_{{ attachment.pk }}">
+                {{ attachment.original_name }}
+                <span class="text-muted">({{ attachment.size_display }} — {{ attachment.uploaded_at|jalali_dt }})</span>
+              </label>
+              <a href="{% url 'attachment_download' attachment.pk %}" class="btn btn-sm btn-outline-secondary ms-auto">دانلود</a>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="mb-2">
+        {% include "partials/_field.html" with field=form.files %}
+        <div class="help-inline mt-1" data-file-hint="id_files"></div>
+      </div>
+      <div class="help-inline">فرمت‌های مجاز: {{ allowed_formats }}</div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-primary px-4">ذخیره اطلاعات</button>
+    <a href="{% if is_update and object %}{% url 'record_detail' section_key object.pk %}{% else %}{% url 'record_list' section_key %}{% endif %}" class="btn btn-outline-secondary">انصراف</a>
+  </div>
+</form>
+{% endblock %}

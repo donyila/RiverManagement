@@ -1,0 +1,22 @@
+{% load core_extras %}
+<div class="filter-grid">
+  {% include "partials/_field.html" with field=form.section %}
+  {% include "partials/_field.html" with field=form.q %}
+  {% include "partials/_field.html" with field=form.violator %}
+  {% include "partials/_field.html" with field=form.applicant %}
+  {% include "partials/_field.html" with field=form.river %}
+  {% include "partials/_field.html" with field=form.region %}
+  {% include "partials/_field.html" with field=form.violation_type %}
+  {% include "partials/_field.html" with field=form.year %}
+  {% include "partials/_field.html" with field=form.date_from %}
+  {% include "partials/_field.html" with field=form.date_to %}
+  {% include "partials/_field.html" with field=form.archive_no %}
+  {% include "partials/_field.html" with field=form.creator %}
+  {% include "partials/_field.html" with field=form.last_status %}
+  {% include "partials/_field.html" with field=form.samir %}
+  {% include "partials/_field.html" with field=form.subscription_no %}
+</div>
+<div class="d-flex flex-wrap gap-2 mt-2">
+  <button type="submit" class="btn btn-primary px-4">اعمال فیلترها</button>
+  <a href="{{ request.path }}" class="btn btn-outline-secondary">پاک‌سازی فیلترها</a>
+</div>

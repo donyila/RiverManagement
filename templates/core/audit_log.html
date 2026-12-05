@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}تاریخچه تغییرات | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">تاریخچه تغییرات سامانه</h5>
+    <p class="text-muted small mb-0">ثبت کاربر، زمان و نوع عملیات انجام‌شده در سامانه</p>
+  </div>
+  <form method="get" class="d-flex flex-wrap gap-2">
+    <select name="action" class="form-select form-select-sm" style="width:auto">
+      <option value="">همه عملیات</option>
+      {% for value, label in actions %}<option value="{{ value }}" {% if selected_action == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="section" class="form-select form-select-sm" style="width:auto">
+      <option value="">همه بخش‌ها</option>
+      {% for value, label in sections %}<option value="{{ value }}" {% if selected_section == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="users" {% if selected_section == "users" %}selected{% endif %}>کاربران</option>
+    </select>
+    <button type="submit" class="btn btn-sm btn-primary">فیلتر</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr><th>زمان</th><th>کاربر</th><th>عملیات</th><th>بخش</th><th>شرح</th><th>IP</th></tr>
+      </thead>
+      <tbody>
+        {% for log in page_obj %}
+          <tr>
+            <td class="num">{{ log.created_at|jalali_dt }}</td>
+            <td>{{ log.user.display_name|default:"سیستم" }}</td>
+            <td><span class="badge-soft">{{ log.get_action_display }}</span></td>
+            <td>{% if log.section %}{{ log.section|display }}{% else %}—{% endif %}</td>
+            <td>{{ log.object_repr|default:"" }} {% if log.description %}<span class="text-muted small">{{ log.description }}</span>{% endif %}</td>
+            <td class="num">{{ log.ip_address|default:"—" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6"><div class="empty-state">رویدادی ثبت نشده است.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "partials/_pagination.html" %}
+{% endblock %}

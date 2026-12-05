@@ -1,0 +1,47 @@
+"""متن‌های مشترک، فهرست رودخانه‌ها و نوع تخلف‌ها."""
+RIVER_CHOICES = [
+    ("کارون", "کارون"),
+    ("اروند", "اروند"),
+    ("اروند صغیر", "اروند صغیر"),
+    ("بهمنشیر", "بهمنشیر"),
+]
+
+VIOLATION_CHOICES = [
+    ("ساخت و ساز", "ساخت و ساز"),
+    ("احداث حوضچه پرورش آبزیان", "احداث حوضچه پرورش آبزیان"),
+    ("کشت در بستر سیلابی", "کشت در بستر سیلابی"),
+    ("تسطیح اراضی بستر", "تسطیح اراضی بستر"),
+    ("فعالیت غیر مجاز در بستر سیلابی", "فعالیت غیر مجاز در بستر سیلابی"),
+]
+
+OTHER_VALUE = "__other__"
+OTHER_LABEL = "سایر"
+
+RIVER_FORM_CHOICES = RIVER_CHOICES + [(OTHER_VALUE, OTHER_LABEL)]
+VIOLATION_FORM_CHOICES = VIOLATION_CHOICES + [(OTHER_VALUE, OTHER_LABEL)]
+
+RIVER_NAMES = [name for name, _ in RIVER_CHOICES]
+VIOLATION_NAMES = [name for name, _ in VIOLATION_CHOICES]
+
+SAMIR_REGISTERED_CHOICES = [
+    (True, "ثبت گردید"),
+    (False, "ثبت نگردید"),
+]
+
+
+def resolve_choice(raw_value: str, other_value: str, *, standard: list[str]) -> str:
+    """تشخیص مقدار نهایی فهرست؛ در حالت «سایر» متن دستی بازگردانده می‌شود."""
+    value = (raw_value or "").strip()
+    if value == OTHER_VALUE:
+        return (other_value or "").strip()
+    return value
+
+
+def available_choices(standard: list[str], existing: list[str]) -> list[tuple[str, str]]:
+    """ساخت گزینه‌های فهرست با لحاظ کردن مقادیر سفارشی ثبت‌شده در پایگاه داده."""
+    values = list(standard)
+    for item in existing:
+        item = (item or "").strip()
+        if item and item not in values:
+            values.append(item)
+    return [(item, item) for item in values]
