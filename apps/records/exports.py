@@ -12,7 +12,11 @@ from openpyxl.utils import get_column_letter
 
 from apps.core.jalali import jalali_datetime_str, normalize_digits, to_jalali
 
+from .models import utm_text
 from .registry import SECTIONS
+
+# ستون‌های مختصات UTM: متن بدون جداکننده با تعداد ارقام ثابت
+UTM_KINDS = {"utm_x": 6, "utm_y": 7}
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E5A")
 HEADER_FONT = Font(name="Vazirmatn", bold=True, color="FFFFFF", size=11)
@@ -36,6 +40,8 @@ def _clean_sheet_title(title: str) -> str:
 def _display_value(record, attr: str, kind: str):
     if attr == "row_number":
         return getattr(record, "_row_number", None)
+    if kind in UTM_KINDS:
+        return utm_text(getattr(record, attr, None), UTM_KINDS[kind])
     if attr == "persian_date":
         value = record.date
         return to_jalali(value).strftime("%Y/%m/%d") if value else ""
@@ -75,9 +81,12 @@ def _write_section_sheet(workbook: Workbook, sheet: ExportSheet, sequence_start:
             cell = worksheet.cell(row=row_index, column=column_index, value=value)
             cell.font = BODY_FONT
             cell.border = BORDER
-            horizontal = "center" if kind == "number" else "right"
+            horizontal = "center" if kind == "number" or kind in UTM_KINDS else "right"
             cell.alignment = Alignment(horizontal=horizontal, vertical="center", wrap_text=True)
-            if kind == "number":
+            if kind in UTM_KINDS:
+                # قالب متنی تا اکسل مختصات را با جداکننده یا اعشار قالب‌بندی نکند
+                cell.number_format = "@"
+            elif kind == "number":
                 cell.number_format = "#,##0"
             elif kind == "area":
                 cell.number_format = "#,##0.00"

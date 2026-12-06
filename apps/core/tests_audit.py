@@ -68,8 +68,8 @@ class FormAuditTests(AuditBase):
             "violator_name": "علی محمدی",
             "date": "1403/05/12",
             "river": "کارون",
-            "utm_x": "502345.67",
-            "utm_y": "3345678.12",
+            "utm_x": "456789",
+            "utm_y": "3456789",
             "region": "منطقه یک",
             "violation_type": "ساخت و ساز",
             "issuer_name": "محمد رضایی",
@@ -199,32 +199,86 @@ class FormAuditTests(AuditBase):
 
     def test_utm_validation(self):
         self.login()
-        for value in ("abc", "12.345.67", "1e5", "12,5", "1,23,456"):
-            with self.subTest(value=value):
+        # UTM-X باید دقیقاً ۶ رقم صحیح باشد؛ اعشار، جداکننده، فاصله و علامت مجاز نیست
+        invalid_x = (
+            "abc",
+            "12.345.67",
+            "1e5",
+            "12,5",
+            "1,23,456",
+            "45678",
+            "4567890",
+            "456.789",
+            "456,789",
+            "456789.0",
+            "-456789",
+            "456 789",
+            "",
+        )
+        for value in invalid_x[:-1]:
+            with self.subTest(utm_x=value):
                 response = self.client.post(
                     reverse("record_create", args=["announcement"]),
                     dict(self.payloads["announcement"], utm_x=value),
                 )
                 self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "۶ رقم")
                 self.assertFalse(Announcement.objects.exists())
-        # اعشار با ممیز فارسی و ارقام فارسی
+        # خالی بودن UTM-X همچنان خطای الزامی بودن می‌دهد (رفتار قبلی حفظ شده است)
         response = self.client.post(
             reverse("record_create", args=["announcement"]),
-            dict(self.payloads["announcement"], utm_x="۵۰۲۳۴۵٫۶۷", utm_y="۳۳۴۵۶۷۸٫۱۲"),
+            dict(self.payloads["announcement"], utm_x=invalid_x[-1]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "وارد کردن UTM-X الزامی است")
+        self.assertFalse(Announcement.objects.exists())
+
+        # UTM-Y باید دقیقاً ۷ رقم صحیح باشد
+        for value in ("345678", "34567890", "3456.789", "۳۴۵۶۷۸٫۹", "۳٬۴۵۶٬۷۸۹", "3456789.0", "-3456789"):
+            with self.subTest(utm_y=value):
+                response = self.client.post(
+                    reverse("record_create", args=["announcement"]),
+                    dict(self.payloads["announcement"], utm_y=value),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "۷ رقم")
+                self.assertFalse(Announcement.objects.exists())
+
+        # ارقام فارسی پذیرفته و به عدد صحیح تبدیل می‌شوند
+        response = self.client.post(
+            reverse("record_create", args=["announcement"]),
+            dict(self.payloads["announcement"], utm_x="۴۵۶۷۸۹", utm_y="۳۴۵۶۷۸۹"),
         )
         self.assertEqual(response.status_code, 302)
         record = Announcement.objects.latest("id")
-        self.assertAlmostEqual(float(record.utm_x), 502345.67)
-        self.assertAlmostEqual(float(record.utm_y), 3345678.12)
-        self.assertEqual(Announcement.objects.count(), 1)
-        # جداکننده هزارگان درست
+        self.assertEqual(int(record.utm_x), 456789)
+        self.assertEqual(int(record.utm_y), 3456789)
+        # نمایش جزئیات بدون اعشار و جداکننده هزارگان
+        detail = self.client.get(reverse("record_detail", args=["announcement", record.pk]))
+        self.assertContains(detail, "۴۵۶۷۸۹")
+        self.assertContains(detail, "۳۴۵۶۷۸۹")
+        self.assertNotContains(detail, "۴۵۶,۷۸۹")
+        # فرم ویرایش مقدار قبلی را به‌صورت عدد صحیح نشان می‌دهد (بدون ‎.0000)
+        edit = self.client.get(reverse("record_update", args=["announcement", record.pk]))
+        self.assertContains(edit, 'value="456789"')
+        self.assertNotContains(edit, "456789.0000")
+        # همان اعتبارسنجی در ویرایش
         response = self.client.post(
-            reverse("record_create", args=["announcement"]),
-            dict(self.payloads["announcement"], utm_x="502,345.67", utm_y="۳٬۳۴۵٬۶۷۸٫۱۲"),
+            reverse("record_update", args=["announcement", record.pk]),
+            dict(self.payloads["announcement"], utm_x="456789.5"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "۶ رقم")
+        record.refresh_from_db()
+        self.assertEqual(int(record.utm_x), 456789)
+        response = self.client.post(
+            reverse("record_update", args=["announcement", record.pk]),
+            dict(self.payloads["announcement"], utm_x="654321", utm_y="9876543"),
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Announcement.objects.count(), 2)
-        self.assertAlmostEqual(float(Announcement.objects.latest("id").utm_y), 3345678.12)
+        record.refresh_from_db()
+        self.assertEqual(int(record.utm_x), 654321)
+        self.assertEqual(int(record.utm_y), 9876543)
 
     def test_subscription_validation(self):
         self.login()
@@ -250,6 +304,104 @@ class FormAuditTests(AuditBase):
         self.assertIn(response.status_code, (200, 302))
         if response.status_code == 200:
             self.assertEqual(Samab.objects.count(), 1)
+
+    def test_utm_export_without_separators(self):
+        self.login()
+        self.client.post(
+            reverse("record_create", args=["announcement"]), self.payloads["announcement"]
+        )
+        response = self.client.get(reverse("record_export", args=["announcement"]))
+        sheet = load_workbook(io.BytesIO(response.content)).active
+        headers = [cell.value for cell in sheet[1]]
+        x_cell = sheet.cell(row=2, column=headers.index("UTM-X") + 1)
+        y_cell = sheet.cell(row=2, column=headers.index("UTM-Y") + 1)
+        self.assertEqual(x_cell.value, "456789")
+        self.assertEqual(y_cell.value, "3456789")
+        self.assertEqual(x_cell.number_format, "@")
+        self.assertEqual(y_cell.number_format, "@")
+
+    def test_samab_optional_subscription_and_areas(self):
+        self.login()
+        empty = {
+            "subscription_no": "",
+            "total_area": "",
+            "flood_plain_area": "",
+            "quantitative_buffer_area": "",
+            "qualitative_buffer_area": "",
+            "outside_buffer_area": "",
+        }
+        response = self.client.post(
+            reverse("record_create", args=["samab"]), dict(self.payloads["samab"], **empty)
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record = Samab.objects.get()
+        self.assertIsNone(record.subscription_no)
+        for name in ("total_area", "flood_plain_area", "quantitative_buffer_area", "qualitative_buffer_area", "outside_buffer_area"):
+            self.assertIsNone(getattr(record, name))
+        # صفحه جزئیات و فرم ویرایش با مقادیر خالی
+        self.assertEqual(self.client.get(reverse("record_detail", args=["samab", record.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("record_update", args=["samab", record.pk])).status_code, 200)
+
+        # ثبت مقادیر اعشاری (با ارقام فارسی) و شماره اشتراک
+        values = {
+            "subscription_no": "۱۲۳۴۵",
+            "total_area": "۱۲.۵",
+            "flood_plain_area": "۳٫۲۵",
+            "quantitative_buffer_area": "1.5",
+            "qualitative_buffer_area": "2.75",
+            "outside_buffer_area": "0",
+        }
+        response = self.client.post(
+            reverse("record_update", args=["samab", record.pk]), dict(self.payloads["samab"], **values)
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record.refresh_from_db()
+        self.assertEqual(record.subscription_no, 12345)
+        self.assertEqual(str(record.total_area), "12.50")
+        self.assertEqual(str(record.flood_plain_area), "3.25")
+        self.assertEqual(str(record.quantitative_buffer_area), "1.50")
+        self.assertEqual(str(record.qualitative_buffer_area), "2.75")
+        self.assertEqual(str(record.outside_buffer_area), "0.00")
+        # نمایش در صفحه جزئیات و فرم ویرایش
+        detail = self.client.get(reverse("record_detail", args=["samab", record.pk]))
+        self.assertContains(detail, "مساحت کل")
+        self.assertContains(detail, "خارج از بستر و حریم")
+        edit = self.client.get(reverse("record_update", args=["samab", record.pk]))
+        self.assertContains(edit, 'value="12.50"')
+        self.assertContains(edit, 'value="12345"')
+
+        # مقدار منفی پذیرفته نمی‌شود
+        response = self.client.post(
+            reverse("record_update", args=["samab", record.pk]),
+            dict(self.payloads["samab"], **dict(values, total_area="-1")),
+        )
+        self.assertEqual(response.status_code, 200)
+        record.refresh_from_db()
+        self.assertEqual(str(record.total_area), "12.50")
+
+    def test_samab_legacy_record_edit_keeps_data(self):
+        self.login()
+        legacy = Samab.objects.create(
+            applicant_name="رکورد قبلی", date=date(2024, 7, 1), river="اروند",
+            subscription_no=99887, opinion_no="N-9", registered_by="کارشناس",
+            archive_no="S-9", created_by=self.user,
+        )
+        response = self.client.get(reverse("record_update", args=["samab", legacy.pk]))
+        self.assertEqual(response.status_code, 200)
+        payload = dict(
+            self.payloads["samab"],
+            applicant_name="رکورد قبلی",
+            subscription_no="۹۹۸۸۷",
+            opinion_no="N-9",
+            registered_by="کارشناس",
+            archive_no="S-9",
+        )
+        response = self.client.post(reverse("record_update", args=["samab", legacy.pk]), payload)
+        self.assertEqual(response.status_code, 302)
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.subscription_no, 99887)
+        self.assertEqual(legacy.opinion_no, "N-9")
+        self.assertIsNone(legacy.total_area)
 
     def test_release_area_validation(self):
         self.login()

@@ -2,10 +2,12 @@
 import os
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.jalali import jalali_str
@@ -75,9 +77,25 @@ class SectionRecord(models.Model):
         return jalali_str(self.date)
 
 
+# اعتبارسنجی مشترک مساحت‌ها: مقدار منفی پذیرفته نمی‌شود
+AREA_VALIDATORS = [MinValueValidator(Decimal("0"))]
+
+
+def utm_text(value, digits: int) -> str:
+    """نمایش UTM به‌صورت عدد صحیح با تعداد ارقام ثابت و بدون جداکننده."""
+    if value in (None, ""):
+        return ""
+    try:
+        return f"{int(value):0{digits}d}"
+    except (TypeError, ValueError):
+        return str(value)
+
+
 # --------------------------------------------------------------------- اخطاریه
 class Announcement(SectionRecord):
     SECTION_KEY = "announcement"
+    UTM_X_DIGITS = 6
+    UTM_Y_DIGITS = 7
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
     utm_x = models.DecimalField("UTM-X", max_digits=14, decimal_places=4)
     utm_y = models.DecimalField("UTM-Y", max_digits=14, decimal_places=4)
@@ -88,6 +106,14 @@ class Announcement(SectionRecord):
         verbose_name = "اخطاریه"
         verbose_name_plural = "اخطاریه‌ها"
         indexes = [models.Index(fields=["violation_type"]), models.Index(fields=["violator_name"])]
+
+    @property
+    def utm_x_display(self) -> str:
+        return utm_text(self.utm_x, self.UTM_X_DIGITS)
+
+    @property
+    def utm_y_display(self) -> str:
+        return utm_text(self.utm_y, self.UTM_Y_DIGITS)
 
 
 # --------------------------------------------------------------------- بازدید
@@ -125,8 +151,53 @@ class Inquiry(SectionRecord):
 class Samab(SectionRecord):
     SECTION_KEY = "samab"
     applicant_name = models.CharField("نام متقاضی", max_length=200, db_index=True)
-    subscription_no = models.BigIntegerField("شماره اشتراک", db_index=True)
+    subscription_no = models.BigIntegerField("شماره اشتراک", null=True, blank=True, db_index=True)
     opinion_no = models.CharField("شماره نظریه", max_length=100, blank=True)
+    total_area = models.DecimalField(
+        "مساحت کل",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="هکتار",
+        validators=AREA_VALIDATORS,
+    )
+    flood_plain_area = models.DecimalField(
+        "واقع در بستر سیلابی",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="هکتار",
+        validators=AREA_VALIDATORS,
+    )
+    quantitative_buffer_area = models.DecimalField(
+        "واقع در حریم کمی",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="هکتار",
+        validators=AREA_VALIDATORS,
+    )
+    qualitative_buffer_area = models.DecimalField(
+        "واقع در حریم کیفی",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="هکتار",
+        validators=AREA_VALIDATORS,
+    )
+    outside_buffer_area = models.DecimalField(
+        "خارج از بستر و حریم",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="هکتار",
+        validators=AREA_VALIDATORS,
+    )
     registered_by = models.CharField("کاربر ثبت کننده", max_length=200, blank=True, db_index=True)
 
     class Meta(SectionRecord.Meta):

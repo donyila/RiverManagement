@@ -56,8 +56,8 @@ class BaseRecordTestCase(TestCase):
             "violator_name": "علی محمدی",
             "date": "1403/05/12",
             "river": "کارون",
-            "utm_x": "502345.67",
-            "utm_y": "3345678.12",
+            "utm_x": "456789",
+            "utm_y": "3456789",
             "region": "منطقه یک - روستای نهر",
             "violation_type": "ساخت و ساز",
             "issuer_name": "محمد رضایی",
@@ -77,7 +77,8 @@ class AnnouncementTests(BaseRecordTestCase):
         self.assertEqual(record.date, date(2024, 8, 2))
         self.assertEqual(record.created_by, self.user)
         self.assertEqual(record.river, "کارون")
-        self.assertEqual(float(record.utm_x), 502345.67)
+        self.assertEqual(float(record.utm_x), 456789)
+        self.assertEqual(float(record.utm_y), 3456789)
 
     def test_other_river_and_other_violation_type(self):
         self.client.force_login(self.user)
@@ -108,18 +109,18 @@ class AnnouncementTests(BaseRecordTestCase):
             reverse("record_create", args=["announcement"]), self.announcement_payload(utm_x="abc")
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "باید عدد باشد")
+        self.assertContains(response, "۶ رقم")
         self.assertEqual(Announcement.objects.count(), 0)
 
     def test_persian_digits_are_accepted(self):
         self.client.force_login(self.user)
         self.client.post(
             reverse("record_create", args=["announcement"]),
-            self.announcement_payload(utm_x="۵۰۲.۵", utm_y="۳۳۴۵"),
+            self.announcement_payload(utm_x="۴۵۶۷۸۹", utm_y="۳۴۵۶۷۸۹"),
         )
         record = Announcement.objects.get()
-        self.assertEqual(float(record.utm_x), 502.5)
-        self.assertEqual(float(record.utm_y), 3345)
+        self.assertEqual(float(record.utm_x), 456789)
+        self.assertEqual(float(record.utm_y), 3456789)
 
     def test_edit_and_update_audit(self):
         self.client.force_login(self.user)

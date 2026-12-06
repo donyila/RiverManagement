@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -14,7 +15,7 @@ from apps.core.constants import (
     VIOLATION_FORM_CHOICES,
     VIOLATION_NAMES,
 )
-from apps.core.jalali import normalize_digits, normalize_persian_text, to_jalali
+from apps.core.jalali import normalize_digits, normalize_persian_text, to_jalali, to_persian_digits
 
 from . import models
 from .attachments import validate_upload
@@ -54,6 +55,49 @@ class JalaliDateField(forms.Field):
         from apps.core.jalali import parse_jalali
 
         return parse_jalali(value, self.label or "تاریخ")
+
+
+# ------------------------------------------------------ مختصات UTM (عدد صحیح)
+class UTMDigitsField(forms.Field):
+    """مختصات UTM: عدد صحیح با تعداد ارقام ثابت و بدون اعشار یا جداکننده."""
+
+    def __init__(self, digits: int, example: str = "", **kwargs):
+        self.digits = digits
+        self.example = example
+        kwargs.setdefault(
+            "widget",
+            forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "data-numeric": "integer"}),
+        )
+        super().__init__(**kwargs)
+        label = self.label or "مختصات"
+        self.error_messages = {
+            "required": f"وارد کردن {label} الزامی است.",
+            "invalid": (
+                f"{label} باید دقیقاً {to_persian_digits(str(digits))} رقم و فقط عدد صحیح باشد "
+                "(بدون اعشار، نقطه، ویرگول، فاصله یا علامت منفی)."
+                + (f" مثال: {example}" if example else "")
+            ),
+        }
+
+    def prepare_value(self, value):
+        if value in self.empty_values:
+            return ""
+        return models.utm_text(value, self.digits)
+
+    def to_python(self, value):
+        if value in self.empty_values:
+            return ""
+        return normalize_digits(str(value)).strip()
+
+    def clean(self, value):
+        value = self.to_python(value)
+        if value == "":
+            if self.required:
+                raise ValidationError(self.error_messages["required"], code="required")
+            return None
+        if not re.fullmatch(r"\d{%d}" % self.digits, value):
+            raise ValidationError(self.error_messages["invalid"], code="invalid")
+        return Decimal(value)
 
 
 # ------------------------------------------------------------- فیلد چند فایلی
@@ -127,7 +171,15 @@ class BaseRecordForm(forms.ModelForm):
 
     OTHER_PAIRS = {"river": "river_other", "violation_type": "violation_type_other"}
 
-    NUMERIC_FIELDS = ("utm_x", "utm_y", "subscription_no", "released_area")
+    NUMERIC_FIELDS = (
+        "subscription_no",
+        "released_area",
+        "total_area",
+        "flood_plain_area",
+        "quantitative_buffer_area",
+        "qualitative_buffer_area",
+        "outside_buffer_area",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -291,29 +343,21 @@ class AnnouncementForm(BaseRecordForm):
             "issuer_name": forms.TextInput(attrs={"placeholder": "نام صادر کننده اخطاریه"}),
             "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
         }
-    utm_x = forms.DecimalField(
+    utm_x = UTMDigitsField(
         label="UTM-X",
-        max_digits=14,
-        decimal_places=4,
+        digits=models.Announcement.UTM_X_DIGITS,
+        example="456789",
         widget=forms.TextInput(
-            attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 502345.67", "data-numeric": "decimal"}
+            attrs={"inputmode": "numeric", "dir": "ltr", "placeholder": "مثال: 456789", "data-numeric": "integer"}
         ),
-        error_messages={
-            "invalid": "UTM-X باید عدد باشد؛ در صورت نیاز از ممیز (اعشار) استفاده کنید.",
-            "required": "وارد کردن UTM-X الزامی است.",
-        },
     )
-    utm_y = forms.DecimalField(
+    utm_y = UTMDigitsField(
         label="UTM-Y",
-        max_digits=14,
-        decimal_places=4,
+        digits=models.Announcement.UTM_Y_DIGITS,
+        example="3456789",
         widget=forms.TextInput(
-            attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 3345678.12", "data-numeric": "decimal"}
+            attrs={"inputmode": "numeric", "dir": "ltr", "placeholder": "مثال: 3456789", "data-numeric": "integer"}
         ),
-        error_messages={
-            "invalid": "UTM-Y باید عدد باشد؛ در صورت نیاز از ممیز (اعشار) استفاده کنید.",
-            "required": "وارد کردن UTM-Y الزامی است.",
-        },
     )
     violation_type = forms.ChoiceField(label="نوع تخلف", choices=VIOLATION_FORM_CHOICES)
     violation_type_other = forms.CharField(
@@ -389,6 +433,11 @@ class SamabForm(BaseRecordForm):
             "region",
             "subscription_no",
             "opinion_no",
+            "total_area",
+            "flood_plain_area",
+            "quantitative_buffer_area",
+            "qualitative_buffer_area",
+            "outside_buffer_area",
             "registered_by",
             "archive_no",
         ]
@@ -396,12 +445,28 @@ class SamabForm(BaseRecordForm):
             "applicant_name": forms.TextInput(attrs={"placeholder": "نام متقاضی"}),
             "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
             "opinion_no": forms.TextInput(attrs={"placeholder": "شماره نظریه"}),
+            "total_area": forms.TextInput(
+                attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+            ),
+            "flood_plain_area": forms.TextInput(
+                attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+            ),
+            "quantitative_buffer_area": forms.TextInput(
+                attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+            ),
+            "qualitative_buffer_area": forms.TextInput(
+                attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+            ),
+            "outside_buffer_area": forms.TextInput(
+                attrs={"inputmode": "decimal", "dir": "ltr", "placeholder": "مثال: 12.5", "data-numeric": "decimal"}
+            ),
             "registered_by": forms.TextInput(attrs={"placeholder": "کاربر ثبت کننده"}),
             "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
         }
 
     subscription_no = forms.IntegerField(
         label="شماره اشتراک",
+        required=False,
         min_value=0,
         max_value=9223372036854775807,
         widget=forms.TextInput(
@@ -409,7 +474,6 @@ class SamabForm(BaseRecordForm):
         ),
         error_messages={
             "invalid": "شماره اشتراک باید عدد صحیح باشد.",
-            "required": "وارد کردن شماره اشتراک الزامی است.",
             "min_value": "شماره اشتراک نمی‌تواند منفی باشد.",
             "max_value": "شماره اشتراک از محدوده مجاز بزرگ‌تر است.",
         },
