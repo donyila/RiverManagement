@@ -39,6 +39,31 @@
                 {% include "partials/_field.html" with field=form.violation_type_other %}
               </div>
             </div>
+          {% elif field.name == "statuses" %}
+            <div class="col-12">
+              <div class="mb-3">
+                <label class="form-label">{{ field.label }}</label>
+                <div class="row g-1">
+                  {% for choice in field %}
+                    <div class="col-12 col-md-6">
+                      <div class="form-check">
+                        {{ choice.tag }}
+                        <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+                {% if field.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in field.errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+            </div>
+          {% elif field.name == "other_status" %}
+            <div class="col-12 col-md-6 other-field" data-status-other>
+              {% include "partials/_field.html" with field=field %}
+            </div>
           {% elif field.name == "river_other" or field.name == "violation_type_other" or field.name == "files" or field.name == "remove_attachments" %}
           {% elif field.name == "region" or field.name == "last_status" or field.name == "visit_location" %}
             <div class="col-12">{% include "partials/_field.html" with field=field %}</div>

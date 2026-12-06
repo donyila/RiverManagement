@@ -127,7 +127,10 @@ def apply_filters(queryset, section: dict, filters: dict):
     if filters.get("applicant") and "applicant_name" in field_names:
         queryset = queryset.filter(text_filter(["applicant_name"], filters["applicant"]))
     if filters.get("last_status") and "last_status" in field_names:
-        queryset = queryset.filter(text_filter(["last_status"], filters["last_status"]))
+        status_fields = ["last_status"]
+        if "statuses" in field_names:
+            status_fields.append("statuses")
+        queryset = queryset.filter(text_filter(status_fields, filters["last_status"]))
     if filters.get("samir") and "samir_registered" in field_names:
         value = filters["samir"]
         if value in {"yes", "true", "1"}:

@@ -215,7 +215,7 @@ SECTIONS = {
             ("رودخانه", "river"),
             ("منطقه – روستا", "region"),
             ("نوع تخلف", "violation_type"),
-            ("آخرین وضعیت", "last_status"),
+            ("آخرین وضعیت", "status_summary"),
             ("بایگانی", "archive_no"),
         ],
         "export_columns": [

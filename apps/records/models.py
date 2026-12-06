@@ -10,6 +10,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from apps.core.constants import JUDICIAL_OTHER_LABEL, JUDICIAL_STATUS_LABELS
 from apps.core.jalali import jalali_str
 
 
@@ -81,6 +82,12 @@ class SectionRecord(models.Model):
 AREA_VALIDATORS = [MinValueValidator(Decimal("0"))]
 
 
+def judicial_selected_statuses(raw: str) -> list[str]:
+    """وضعیت‌های ذخیره‌شده و مرتب‌شده بر اساس اولویت ثابت فهرست."""
+    values = [part.strip() for part in (raw or "").split(",") if part.strip()]
+    return [label for label in JUDICIAL_STATUS_LABELS if label in values]
+
+
 def utm_text(value, digits: int) -> str:
     """نمایش UTM به‌صورت عدد صحیح با تعداد ارقام ثابت و بدون جداکننده."""
     if value in (None, ""):
@@ -97,8 +104,8 @@ class Announcement(SectionRecord):
     UTM_X_DIGITS = 6
     UTM_Y_DIGITS = 7
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
-    utm_x = models.DecimalField("UTM-X", max_digits=14, decimal_places=4)
-    utm_y = models.DecimalField("UTM-Y", max_digits=14, decimal_places=4)
+    utm_x = models.DecimalField("UTM-X", max_digits=14, decimal_places=4, null=True, blank=True)
+    utm_y = models.DecimalField("UTM-Y", max_digits=14, decimal_places=4, null=True, blank=True)
     violation_type = models.CharField("نوع تخلف", max_length=150, db_index=True)
     issuer_name = models.CharField("صادر کننده اخطاریه", max_length=200, blank=True)
 
@@ -211,10 +218,27 @@ class Judicial(SectionRecord):
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
     violation_type = models.CharField("نوع تخلف", max_length=150, db_index=True)
     last_status = models.CharField("آخرین وضعیت", max_length=255, blank=True, db_index=True)
+    statuses = models.CharField("وضعیت‌های انتخاب‌شده", max_length=500, blank=True)
+    other_status = models.CharField("شرح سایر وضعیت‌ها", max_length=255, blank=True)
 
     class Meta(SectionRecord.Meta):
         verbose_name = "اقدام قضایی"
         verbose_name_plural = "اقدامات قضایی"
+
+    @property
+    def status_labels(self) -> list[str]:
+        return judicial_selected_statuses(self.statuses)
+
+    @property
+    def status_summary(self) -> str:
+        """همه وضعیت‌های انتخاب‌شده به ترتیب اولویت، همراه با شرح «سایر»."""
+        labels = self.status_labels
+        if not labels:
+            return self.last_status or ""
+        summary = "، ".join(labels)
+        if JUDICIAL_OTHER_LABEL in labels and self.other_status:
+            summary = f"{summary} — شرح: {self.other_status}"
+        return summary
 
 
 # ------------------------------------------------------------------- آزادسازی

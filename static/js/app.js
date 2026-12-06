@@ -289,6 +289,30 @@
     });
   }
 
+  /* ------------------------------- نمایش شرح «سایر» در وضعیت‌های قضایی */
+  function initStatusOtherFields() {
+    document.querySelectorAll("[data-status-other]").forEach((wrapper) => {
+      const form = wrapper.closest("form");
+      if (!form) return;
+      const boxes = form.querySelectorAll('input[name="statuses"]');
+      if (!boxes.length) return;
+      const input = wrapper.querySelector("input, textarea");
+      const sync = () => {
+        const isOther = Array.prototype.some.call(
+          boxes,
+          (box) => box.checked && box.value === "سایر"
+        );
+        wrapper.classList.toggle("visible", isOther);
+        if (input) {
+          input.required = isOther;
+          if (!isOther) input.value = "";
+        }
+      };
+      boxes.forEach((box) => box.addEventListener("change", sync));
+      sync();
+    });
+  }
+
   /* ------------------------------------------ اعتبارسنجی عددی سمت کاربر */
   const NUMERIC_PATTERNS = {
     integer: /^[0-9۰-۹٠-٩]+$/,
@@ -421,6 +445,7 @@
     initMessages();
     initDatePickers();
     initOtherFields();
+    initStatusOtherFields();
     initNumericInputs();
     initFileInputs();
     initFormLoading();

@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 
 from apps.accounts.models import User
 from apps.core import backup as backup_service
-from apps.core.constants import OTHER_VALUE
+from apps.core.constants import JUDICIAL_STATUS_LABELS, OTHER_VALUE
 from apps.core.jalali import jalali_str, jalali_year_bounds, parse_jalali
 from apps.records.models import Announcement, Attachment, Inquiry, Judicial, Release, Samab, Visit
 
@@ -109,7 +109,7 @@ class FormAuditTests(AuditBase):
             "river": "کارون",
             "region": "روستای شرقی",
             "violation_type": "تسطیح اراضی بستر",
-            "last_status": "در جریان رسیدگی",
+            "statuses": ["ارجاع به حقوقی"],
             "archive_no": "J-9",
         },
         "release": {
@@ -224,14 +224,16 @@ class FormAuditTests(AuditBase):
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "۶ رقم")
                 self.assertFalse(Announcement.objects.exists())
-        # خالی بودن UTM-X همچنان خطای الزامی بودن می‌دهد (رفتار قبلی حفظ شده است)
+        # خالی بودن UTM-X مجاز است (این فیلد اختیاری شده است)
         response = self.client.post(
             reverse("record_create", args=["announcement"]),
             dict(self.payloads["announcement"], utm_x=invalid_x[-1]),
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "وارد کردن UTM-X الزامی است")
-        self.assertFalse(Announcement.objects.exists())
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        blank = Announcement.objects.get()
+        self.assertIsNone(blank.utm_x)
+        self.assertEqual(int(blank.utm_y), 3456789)
+        blank.delete()
 
         # UTM-Y باید دقیقاً ۷ رقم صحیح باشد
         for value in ("345678", "34567890", "3456.789", "۳۴۵۶۷۸٫۹", "۳٬۴۵۶٬۷۸۹", "3456789.0", "-3456789"):
@@ -923,3 +925,266 @@ class LiveSmokeTests(AuditBase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post("/login/", {"username": "expert", "password": "ExpertPass123"})
         self.assertEqual(response.status_code, 302)
+
+
+class RequestedFixesAuditTests(AuditBase):
+    """۷) اختیاری شدن UTM، گزینه جدید نوع تخلف و وضعیت چندگانه اقدامات قضایی."""
+
+    NEW_VIOLATION = "تصرف بستر و حریم رودخانه"
+
+    def announcement_payload(self, **overrides):
+        data = dict(FormAuditTests.payloads["announcement"])
+        data.update(overrides)
+        return data
+
+    def judicial_payload(self, **overrides):
+        data = dict(FormAuditTests.payloads["judicial"])
+        data.update(overrides)
+        return data
+
+    def create_judicial(self, **overrides):
+        return self.client.post(
+            reverse("record_create", args=["judicial"]), self.judicial_payload(**overrides)
+        )
+
+    # ------------------------------------------------------- UTM اختیاری
+    def test_create_announcement_without_coordinates(self):
+        self.login()
+        response = self.client.post(
+            reverse("record_create", args=["announcement"]),
+            self.announcement_payload(utm_x="", utm_y=""),
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record = Announcement.objects.get()
+        self.assertIsNone(record.utm_x)
+        self.assertIsNone(record.utm_y)
+        self.assertEqual(
+            self.client.get(reverse("record_detail", args=["announcement", record.pk])).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(reverse("record_update", args=["announcement", record.pk])).status_code, 200
+        )
+
+    def test_create_with_only_one_coordinate(self):
+        self.login()
+        response = self.client.post(
+            reverse("record_create", args=["announcement"]),
+            self.announcement_payload(utm_y=""),
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        first = Announcement.objects.get()
+        self.assertEqual(int(first.utm_x), 456789)
+        self.assertIsNone(first.utm_y)
+
+        response = self.client.post(
+            reverse("record_create", args=["announcement"]),
+            self.announcement_payload(utm_x=""),
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        second = Announcement.objects.exclude(pk=first.pk).get()
+        self.assertIsNone(second.utm_x)
+        self.assertEqual(int(second.utm_y), 3456789)
+
+    def test_both_coordinates_accepted(self):
+        self.login()
+        response = self.client.post(
+            reverse("record_create", args=["announcement"]), self.announcement_payload()
+        )
+        self.assertEqual(response.status_code, 302)
+        record = Announcement.objects.get()
+        self.assertEqual(int(record.utm_x), 456789)
+        self.assertEqual(int(record.utm_y), 3456789)
+
+    def test_invalid_digits_and_decimals_rejected(self):
+        self.login()
+        for value in ("12345", "1234567", "456789.5", "456,789", "-456789", "456 789"):
+            with self.subTest(utm_x=value):
+                response = self.client.post(
+                    reverse("record_create", args=["announcement"]),
+                    self.announcement_payload(utm_x=value),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "۶ رقم")
+                self.assertFalse(Announcement.objects.exists())
+        for value in ("345678", "34567890", "3456789.5", "۳٬۴۵۶٬۷۸۹"):
+            with self.subTest(utm_y=value):
+                response = self.client.post(
+                    reverse("record_create", args=["announcement"]),
+                    self.announcement_payload(utm_y=value),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "۷ رقم")
+                self.assertFalse(Announcement.objects.exists())
+
+    def test_edit_announcement_without_coordinates(self):
+        self.login()
+        self.client.post(reverse("record_create", args=["announcement"]), self.announcement_payload())
+        record = Announcement.objects.get()
+        response = self.client.post(
+            reverse("record_update", args=["announcement", record.pk]),
+            self.announcement_payload(utm_x="", utm_y=""),
+        )
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record.refresh_from_db()
+        self.assertIsNone(record.utm_x)
+        self.assertIsNone(record.utm_y)
+
+    def test_blank_coordinates_in_excel(self):
+        self.login()
+        self.client.post(
+            reverse("record_create", args=["announcement"]),
+            self.announcement_payload(utm_x="", utm_y=""),
+        )
+        response = self.client.get(reverse("record_export", args=["announcement"]))
+        sheet = load_workbook(io.BytesIO(response.content)).active
+        headers = [cell.value for cell in sheet[1]]
+        x_cell = sheet.cell(row=2, column=headers.index("UTM-X") + 1)
+        y_cell = sheet.cell(row=2, column=headers.index("UTM-Y") + 1)
+        self.assertIn(x_cell.value, (None, ""))
+        self.assertIn(y_cell.value, (None, ""))
+        self.assertEqual(x_cell.number_format, "@")
+        self.assertEqual(y_cell.number_format, "@")
+
+    # ------------------------------------------------- گزینه جدید نوع تخلف
+    def test_new_violation_option_and_previous_options(self):
+        self.login()
+        page = self.client.get(reverse("record_create", args=["announcement"]))
+        self.assertContains(page, self.NEW_VIOLATION)
+        for label in (
+            "ساخت و ساز",
+            "احداث حوضچه پرورش آبزیان",
+            "کشت در بستر سیلابی",
+            "تسطیح اراضی بستر",
+            "فعالیت غیر مجاز در بستر سیلابی",
+        ):
+            with self.subTest(label=label):
+                self.assertContains(page, label)
+
+        models = {"announcement": Announcement, "judicial": Judicial, "release": Release}
+        for key, model in models.items():
+            with self.subTest(section=key):
+                payload = dict(FormAuditTests.payloads[key], violation_type=self.NEW_VIOLATION)
+                response = self.client.post(reverse("record_create", args=[key]), payload)
+                self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+                obj = model.objects.latest("id")
+                self.assertEqual(obj.violation_type, self.NEW_VIOLATION)
+                detail = self.client.get(reverse("record_detail", args=[key, obj.pk]))
+                self.assertContains(detail, self.NEW_VIOLATION)
+
+        search_page = self.client.get(reverse("search"), {"violation_type": self.NEW_VIOLATION})
+        self.assertContains(search_page, self.NEW_VIOLATION)
+        self.assertEqual(len(search_page.context["results"]), 3)
+
+    # ------------------------------------- وضعیت چندگانه اقدامات قضایی
+    def test_nine_checkboxes_in_priority_order(self):
+        self.login()
+        page = self.client.get(reverse("record_create", args=["judicial"]))
+        html = page.content.decode()
+        self.assertEqual(html.count('name="statuses"'), 9)
+        positions = [html.index('value="%s"' % label) for label in JUDICIAL_STATUS_LABELS]
+        self.assertEqual(positions, sorted(positions))
+        self.assertContains(page, "شرح سایر وضعیت‌ها")
+
+    def test_multiple_statuses_saved_and_last_status_by_priority(self):
+        self.login()
+        selected = ["صدور اخطاریه", "ارجاع به دادستان", "آزادسازی"]
+        response = self.create_judicial(statuses=selected)
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record = Judicial.objects.get()
+        self.assertEqual(record.statuses, "صدور اخطاریه,ارجاع به دادستان,آزادسازی")
+        self.assertEqual(record.last_status, "آزادسازی")
+        listing = self.client.get(reverse("record_list", args=["judicial"]))
+        self.assertContains(listing, "آزادسازی")
+        detail = self.client.get(reverse("record_detail", args=["judicial", record.pk]))
+        self.assertContains(detail, "صدور اخطاریه، ارجاع به دادستان، آزادسازی")
+
+        response = self.client.post(
+            reverse("record_update", args=["judicial", record.pk]),
+            self.judicial_payload(statuses=["حکم دادستانی", "ارجاع به دادسرا"]),
+        )
+        self.assertEqual(response.status_code, 302)
+        record.refresh_from_db()
+        self.assertEqual(record.last_status, "ارجاع به دادسرا")
+
+    def test_other_has_highest_priority_and_keeps_description(self):
+        self.login()
+        response = self.create_judicial(statuses=["آزادسازی", "سایر"], other_status="توافق با مالک")
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record = Judicial.objects.get()
+        self.assertEqual(record.last_status, "سایر")
+        self.assertEqual(record.other_status, "توافق با مالک")
+        detail = self.client.get(reverse("record_detail", args=["judicial", record.pk]))
+        self.assertContains(detail, "توافق با مالک")
+
+    def test_other_requires_description(self):
+        self.login()
+        response = self.create_judicial(statuses=["سایر"], other_status="")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "شرح سایر وضعیت‌ها")
+        self.assertFalse(Judicial.objects.exists())
+
+    def test_unchecking_other_clears_description(self):
+        self.login()
+        self.create_judicial(statuses=["آزادسازی", "سایر"], other_status="توافق با مالک")
+        record = Judicial.objects.get()
+        response = self.client.post(
+            reverse("record_update", args=["judicial", record.pk]),
+            self.judicial_payload(statuses=["آزادسازی"], other_status="توافق با مالک"),
+        )
+        self.assertEqual(response.status_code, 302)
+        record.refresh_from_db()
+        self.assertEqual(record.other_status, "")
+        self.assertEqual(record.last_status, "آزادسازی")
+
+    def test_edit_form_restores_checked_options(self):
+        self.login()
+        record = Judicial.objects.create(
+            violator_name="متخلف", date=date(2024, 1, 1), river="کارون",
+            violation_type="ساخت و ساز", statuses="صدور اخطاریه,آزادسازی",
+            last_status="آزادسازی", created_by=self.user,
+        )
+        page = self.client.get(reverse("record_update", args=["judicial", record.pk]))
+        html = page.content.decode()
+        self.assertIn('id="id_statuses_0"', html)
+        self.assertIn('id="id_statuses_6"', html)
+        self.assertEqual(html.count("checked"), 2)
+        self.assertIn('value="صدور اخطاریه"', html)
+        self.assertIn('value="آزادسازی"', html)
+
+    def test_no_status_selected(self):
+        self.login()
+        response = self.create_judicial(statuses=[])
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        record = Judicial.objects.get()
+        self.assertEqual(record.last_status, "")
+        self.assertEqual(record.statuses, "")
+        self.assertEqual(
+            self.client.get(reverse("record_detail", args=["judicial", record.pk])).status_code, 200
+        )
+
+    def test_legacy_status_is_preserved_and_editable(self):
+        self.login()
+        legacy = Judicial.objects.create(
+            violator_name="سابقه قدیمی", date=date(2024, 2, 1), river="اروند",
+            violation_type="کشت در بستر سیلابی", last_status="در جریان رسیدگی",
+            created_by=self.user,
+        )
+        listing = self.client.get(reverse("record_list", args=["judicial"]))
+        self.assertContains(listing, "در جریان رسیدگی")
+        detail = self.client.get(reverse("record_detail", args=["judicial", legacy.pk]))
+        self.assertContains(detail, "در جریان رسیدگی")
+
+        page = self.client.get(reverse("record_update", args=["judicial", legacy.pk]))
+        html = page.content.decode()
+        self.assertIn('value="سایر"', html)
+        self.assertContains(page, "در جریان رسیدگی")
+        self.assertEqual(html.count("checked"), 1)
+
+        response = self.client.post(
+            reverse("record_update", args=["judicial", legacy.pk]),
+            self.judicial_payload(statuses=["آزادسازی"]),
+        )
+        self.assertEqual(response.status_code, 302)
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.last_status, "آزادسازی")
+        self.assertEqual(legacy.other_status, "")

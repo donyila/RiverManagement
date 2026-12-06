@@ -290,13 +290,14 @@ class OtherSectionsTests(BaseRecordTestCase):
                 "region": "روستای شرقی",
                 "violation_type": OTHER_VALUE,
                 "violation_type_other": "تخلیه نخاله",
-                "last_status": "در جریان رسیدگی",
+                "statuses": ["ارجاع به حقوقی"],
                 "archive_no": "J-9",
             },
         )
         judicial = Judicial.objects.get()
         self.assertEqual(judicial.violation_type, "تخلیه نخاله")
-        self.assertEqual(judicial.last_status, "در جریان رسیدگی")
+        self.assertEqual(judicial.statuses, "ارجاع به حقوقی")
+        self.assertEqual(judicial.last_status, "ارجاع به حقوقی")
 
 
 class PermissionTests(BaseRecordTestCase):

@@ -8,6 +8,9 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from apps.core.constants import (
+    JUDICIAL_OTHER_LABEL,
+    JUDICIAL_STATUS_CHOICES,
+    JUDICIAL_STATUS_LABELS,
     OTHER_VALUE,
     RIVER_CHOICES,
     RIVER_FORM_CHOICES,
@@ -347,6 +350,7 @@ class AnnouncementForm(BaseRecordForm):
         label="UTM-X",
         digits=models.Announcement.UTM_X_DIGITS,
         example="456789",
+        required=False,
         widget=forms.TextInput(
             attrs={"inputmode": "numeric", "dir": "ltr", "placeholder": "مثال: 456789", "data-numeric": "integer"}
         ),
@@ -355,6 +359,7 @@ class AnnouncementForm(BaseRecordForm):
         label="UTM-Y",
         digits=models.Announcement.UTM_Y_DIGITS,
         example="3456789",
+        required=False,
         widget=forms.TextInput(
             attrs={"inputmode": "numeric", "dir": "ltr", "placeholder": "مثال: 3456789", "data-numeric": "integer"}
         ),
@@ -490,15 +495,80 @@ class JudicialForm(ViolationFieldMixin, BaseRecordForm):
             "river",
             "region",
             "violation_type",
-            "last_status",
+            "other_status",
+            "archive_no",
+        ]
+        field_order = [
+            "violator_name",
+            "date",
+            "river",
+            "region",
+            "violation_type",
+            "statuses",
+            "other_status",
             "archive_no",
         ]
         widgets = {
             "violator_name": forms.TextInput(attrs={"placeholder": "نام و نام خانوادگی متخلف"}),
             "region": forms.TextInput(attrs={"placeholder": "منطقه و روستا"}),
-            "last_status": forms.TextInput(attrs={"placeholder": "آخرین وضعیت پرونده"}),
             "archive_no": forms.TextInput(attrs={"placeholder": "شماره بایگانی"}),
         }
+
+    statuses = forms.MultipleChoiceField(
+        label="آخرین وضعیت",
+        choices=JUDICIAL_STATUS_CHOICES,
+        required=False,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
+    )
+    other_status = forms.CharField(
+        label="شرح سایر وضعیت‌ها",
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={"placeholder": "شرح سایر وضعیت را وارد کنید"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        instance = self.instance
+        if instance and instance.pk and not self.is_bound:
+            labels = instance.status_labels
+            if not labels and instance.last_status:
+                # سوابق قدیمی که وضعیت آن‌ها با گزینه‌های جدید منطبق نیست
+                labels = [JUDICIAL_OTHER_LABEL]
+                if not self.initial.get("other_status"):
+                    self.initial["other_status"] = instance.last_status
+            self.initial["statuses"] = labels
+
+    def clean(self):
+        cleaned = super().clean()
+        selected = list(cleaned.get("statuses") or [])
+        other_text = normalize_persian_text(cleaned.get("other_status") or "")
+        if JUDICIAL_OTHER_LABEL in selected:
+            if not other_text:
+                self.add_error(
+                    "other_status",
+                    "وقتی گزینه «سایر» انتخاب می‌شود، وارد کردن شرح سایر وضعیت‌ها الزامی است.",
+                )
+        else:
+            # با برداشتن تیک «سایر»، شرح قبلی نباید در رکورد باقی بماند
+            other_text = ""
+            cleaned["other_status"] = ""
+        cleaned["statuses"] = selected
+        self._other_status_text = other_text
+        return cleaned
+
+    def save(self, commit=True):
+        record = super().save(commit=False)
+        selected = self.cleaned_data.get("statuses") or []
+        ordered = [label for label in JUDICIAL_STATUS_LABELS if label in selected]
+        record.statuses = ",".join(ordered)
+        record.other_status = getattr(self, "_other_status_text", "")
+        # ستون آخرین وضعیت برای فهرست، جستجو و خروجی اکسل: بالاترین اولویت انتخاب‌شده
+        record.last_status = ordered[-1] if ordered else ""
+        if commit:
+            record.save()
+            self.save_m2m()
+        return record
 
 
 # -------------------------------------------------------------------- آزادسازی
