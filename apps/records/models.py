@@ -11,7 +11,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.constants import JUDICIAL_OTHER_LABEL, JUDICIAL_STATUS_LABELS
-from apps.core.jalali import jalali_str
+from apps.core.jalali import jalali_str, to_persian_digits
 
 
 class SectionRecord(models.Model):
@@ -210,6 +210,13 @@ class Samab(SectionRecord):
     class Meta(SectionRecord.Meta):
         verbose_name = "ساماب"
         verbose_name_plural = "ساماب"
+
+    @property
+    def subscription_no_display(self) -> str:
+        """شماره اشتراک به‌صورت عدد صحیح و بدون جداکننده هزارگان."""
+        if self.subscription_no is None:
+            return ""
+        return to_persian_digits(self.subscription_no)
 
 
 # --------------------------------------------------------------- اقدامات قضایی

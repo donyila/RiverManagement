@@ -49,13 +49,16 @@ def _display_value(record, attr: str, kind: str):
     if callable(value):
         value = value()
     if value is None:
-        return ""
-    if kind in {"number", "area"}:
+        # مساحت‌های خالی در اکسل به‌صورت سلول خالی (بدون مقدار) باقی می‌مانند
+        return None if kind == "area" else ""
+    if kind in {"number", "area", "raw_number"}:
         try:
             number = float(value)
         except (TypeError, ValueError):
             return str(value)
-        return int(number) if kind == "number" and float(number).is_integer() else number
+        if kind in {"number", "raw_number"} and float(number).is_integer():
+            return int(number)
+        return number
     return str(value)
 
 
@@ -81,11 +84,14 @@ def _write_section_sheet(workbook: Workbook, sheet: ExportSheet, sequence_start:
             cell = worksheet.cell(row=row_index, column=column_index, value=value)
             cell.font = BODY_FONT
             cell.border = BORDER
-            horizontal = "center" if kind == "number" or kind in UTM_KINDS else "right"
+            horizontal = "center" if kind in {"number", "raw_number"} or kind in UTM_KINDS else "right"
             cell.alignment = Alignment(horizontal=horizontal, vertical="center", wrap_text=True)
             if kind in UTM_KINDS:
                 # قالب متنی تا اکسل مختصات را با جداکننده یا اعشار قالب‌بندی نکند
                 cell.number_format = "@"
+            elif kind == "raw_number":
+                # شماره اشتراک: عدد صحیح بدون جداکننده هزارگان و بدون اعشار
+                cell.number_format = "0"
             elif kind == "number":
                 cell.number_format = "#,##0"
             elif kind == "area":

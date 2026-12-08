@@ -47,6 +47,7 @@ class SectionAccessMixin(LoginRequiredMixin):
 SORTABLE_EXTRA = {
     "row_number": "id",
     "persian_date": "date",
+    "subscription_no_display": "subscription_no",
 }
 
 
