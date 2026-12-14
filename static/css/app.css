@@ -329,3 +329,23 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--brand-dark); }
   .content { padding: 0; }
   .card { box-shadow: none; border: none; }
 }
+
+/* -------------------------------------------------- بارگذاری PDF گزارش بازدید */
+.pdf-dropzone {
+  border: 2px dashed var(--border, #c9d6d9);
+  border-radius: .75rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  background: rgba(31, 78, 90, .03);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.pdf-dropzone:hover,
+.pdf-dropzone:focus,
+.pdf-dropzone.is-dragover {
+  border-color: #2f7d8c;
+  background: rgba(47, 125, 140, .08);
+  outline: none;
+}
+.pdf-dropzone.is-busy { opacity: .6; pointer-events: none; }
+.pdf-dropzone-title { font-weight: 600; margin-bottom: .25rem; }

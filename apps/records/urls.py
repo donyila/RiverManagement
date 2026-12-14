@@ -4,6 +4,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("visit/extract-pdf/", views.visit_pdf_extract, name="visit_pdf_extract"),
     path("<str:section>/", views.RecordListView.as_view(), name="record_list"),
     path("<str:section>/add/", views.RecordCreateView.as_view(), name="record_create"),
     path("<str:section>/export/", views.section_export, name="record_export"),

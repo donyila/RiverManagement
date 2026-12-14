@@ -1,7 +1,9 @@
 """نمایش، ثبت، ویرایش و حذف سوابق شش بخش و دانلود فایل‌های پیوست."""
 from __future__ import annotations
 
+import logging
 import mimetypes
+import os
 from urllib.parse import quote
 
 from django.conf import settings
@@ -9,10 +11,11 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import ProtectedError
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from apps.core.jalali import format_number
@@ -21,8 +24,11 @@ from apps.core.models import AuditLog, log_action
 from . import attachments as attachment_service
 from . import forms as record_forms
 from .models import Attachment
+from .pdf_import import PdfImportError, extract_visit_data
 from .registry import SECTIONS, get_section
 from .search import apply_filters, parse_filters, persian_regex, rivers_in_use
+
+logger = logging.getLogger(__name__)
 
 
 def requested_section(request, section_key: str) -> dict:
@@ -318,6 +324,56 @@ def attachment_download(request, pk):
     response["Content-Type"] = content_type
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+def visit_form_values(data: dict) -> dict:
+    """تبدیل خروجی استخراج PDF به مقادیر قابل درج در فیلدهای فرم بازدید."""
+    from apps.core.constants import OTHER_VALUE, RIVER_NAMES
+
+    river = (data.get("river") or "").strip()
+    standard = river in RIVER_NAMES
+    return {
+        "visit_location": "، ".join(data.get("place") or [])[:255],
+        "date": data.get("date") or "",
+        "river": river if standard else (OTHER_VALUE if river else ""),
+        "river_other": "" if standard else river,
+        "inspector_name": "، ".join(data.get("inspector") or [])[:200],
+        "driver_name": (data.get("driver") or "")[:200],
+    }
+
+
+@require_POST
+def visit_pdf_extract(request):
+    """استخراج اطلاعات جدول گزارش بازدید از PDF بدون ایجاد هیچ رکوردی."""
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"ok": False, "error": "برای استفاده از این قابلیت باید وارد سامانه شوید."}, status=403
+        )
+    if not request.user.can_edit_section("visit"):
+        raise PermissionDenied("شما اجازه ثبت یا ویرایش در این بخش را ندارید.")
+
+    upload = request.FILES.get("pdf")
+    if upload is None:
+        return JsonResponse({"ok": False, "error": "فایلی برای پردازش ارسال نشد."}, status=400)
+    if os.path.splitext(upload.name or "")[1].lower() != ".pdf":
+        return JsonResponse(
+            {"ok": False, "error": "فرمت فایل نامعتبر است؛ فقط فایل PDF پذیرفته می‌شود."}, status=400
+        )
+    try:
+        attachment_service.validate_upload(upload)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=400)
+
+    try:
+        data = extract_visit_data(upload.read())
+    except PdfImportError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    except Exception:
+        logger.exception("خطای غیرمنتظره در استخراج اطلاعات PDF بازدید")
+        return JsonResponse({"ok": False, "error": "استخراج اطلاعات با خطا مواجه شد."}, status=400)
+    finally:
+        upload.seek(0)
+    return JsonResponse({"ok": True, "data": visit_form_values(data)})
 
 
 def section_export(request, section):
