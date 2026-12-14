@@ -11,7 +11,15 @@ from django.urls import reverse
 from apps.accounts.models import User
 
 from .models import Attachment, Visit
-from .pdf_import import PdfImportError, extract_visit_data
+from .pdf_import import (
+    PdfImportError,
+    _cell_items,
+    _cell_text,
+    _column_ranges,
+    _find_headers,
+    _parse_date,
+    extract_visit_data,
+)
 
 SAMPLE_PATH = settings.BASE_DIR / "apps/records" / "tests_data" / "visit_report_sample.pdf"
 TEST_MEDIA_ROOT = tempfile.mkdtemp(prefix="river-pdf-media-")
@@ -270,3 +278,53 @@ class VisitSaveTests(TestCase):
         visit_page = self.client.get(reverse("record_create", args=["visit"]))
         self.assertContains(visit_page, "data-visit-pdf-zone")
         self.assertContains(visit_page, "js/visit_pdf.js")
+
+    def test_pdf_section_comes_before_visit_fields(self):
+        """مرحله اول فرم، بارگذاری PDF است و اطلاعات بازدید بعد از آن می‌آید."""
+        self.client.force_login(self.user)
+        html = self.client.get(reverse("record_create", args=["visit"])).content.decode()
+        pdf_index = html.find("data-visit-pdf-zone")
+        info_index = html.find("اطلاعات بازدید")
+        self.assertGreaterEqual(pdf_index, 0)
+        self.assertGreaterEqual(info_index, 0)
+        self.assertLess(pdf_index, info_index)
+
+
+def _word(text, x0, y0, x1, y1, index):
+    return {"text": text, "bbox": (x0, y0, x1, y1), "index": index}
+
+
+class GluedTableTests(TestCase):
+    """جدولی که در استخراج متن، عنوان‌ها و سلول‌هایش به هم چسبیده‌اند."""
+
+    HEADERS = [
+        ("محل بازدید", 417.0, 595.0),
+        ("تاریخ", 339.0, 417.0),
+        ("رودخانه", 263.0, 339.0),
+        ("کارشناس بازدید کننده", 142.0, 263.0),
+        ("راننده", 0.0, 142.0),
+    ]
+
+    def header_words(self):
+        return [
+            _word(text, left + 5, 140.0, right - 5, 156.0, index)
+            for index, (text, left, right) in enumerate(self.HEADERS)
+        ]
+
+    def ranges(self):
+        return _column_ranges(_find_headers(self.header_words()), 595.0)
+
+    def test_all_five_titles_found_when_glued_in_one_word(self):
+        glued = "محل بازدیدتاریخرودخانهکارشناس بازدیدکنندهراننده"
+        headers = _find_headers([_word(glued, 40.0, 140.0, 570.0, 156.0, 0)])
+        self.assertIsNotNone(headers, "عنوان‌های چسبیده باید شناسایی شوند")
+        self.assertEqual([field for field, _bbox in headers], ["place", "date", "river", "inspector", "driver"])
+        centers = {field: (bbox[0] + bbox[2]) / 2 for field, bbox in headers}
+        self.assertGreater(centers["place"], centers["driver"])
+        self.assertGreater(centers["date"], centers["river"])
+
+    def test_glued_date_and_river_are_split_between_columns(self):
+        ranges = self.ranges()
+        row = [_word("1405/09/20کارون", 263.0, 168.0, 417.0, 184.0, 0)]
+        self.assertIn("کارون", _cell_items([row], "river", ranges))
+        self.assertEqual(_parse_date(_cell_text([row], "date", ranges)), "1405/09/20")

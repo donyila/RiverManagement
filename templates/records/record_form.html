@@ -20,6 +20,24 @@
 
 <form method="post" enctype="multipart/form-data" data-loading="true" novalidate>
   {% csrf_token %}
+  {% if section_key == "visit" %}
+  <div class="card mb-3">
+    <div class="card-header">تکمیل خودکار از گزارش PDF</div>
+    <div class="card-body">
+      <div class="pdf-dropzone" data-visit-pdf-zone="{% url 'visit_pdf_extract' %}" data-max-mb="{{ max_size_mb }}" tabindex="0" role="button">
+        <input type="file" accept=".pdf,application/pdf" class="d-none">
+        <div class="pdf-dropzone-title">فایل گزارش بازدید را اینجا رها کنید</div>
+        <div class="help-inline">یا برای انتخاب فایل کلیک کنید — فقط PDF، حداکثر {{ max_size_mb|fa }} مگابایت</div>
+      </div>
+      <div data-visit-pdf-status class="mt-2 small text-muted"></div>
+      <div class="help-inline mt-2">
+        جدول گزارش باید پنج ستون «محل بازدید»، «تاریخ»، «رودخانه»، «کارشناس بازدید کننده» و «راننده» را داشته باشد.
+        اطلاعات فقط پس از کلیک روی «ذخیره اطلاعات» ثبت می‌شود؛ در صورت ناموفق بودن استخراج، فرم را دستی تکمیل کنید.
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="card">
     <div class="card-header">اطلاعات {{ section.singular }}</div>
     <div class="card-body">
@@ -74,24 +92,6 @@
       </div>
     </div>
   </div>
-
-  {% if section_key == "visit" %}
-  <div class="card mt-3">
-    <div class="card-header">تکمیل خودکار از گزارش PDF</div>
-    <div class="card-body">
-      <div class="pdf-dropzone" data-visit-pdf-zone="{% url 'visit_pdf_extract' %}" data-max-mb="{{ max_size_mb }}" tabindex="0" role="button">
-        <input type="file" accept=".pdf,application/pdf" class="d-none">
-        <div class="pdf-dropzone-title">فایل گزارش بازدید را اینجا رها کنید</div>
-        <div class="help-inline">یا برای انتخاب فایل کلیک کنید — فقط PDF، حداکثر {{ max_size_mb|fa }} مگابایت</div>
-      </div>
-      <div data-visit-pdf-status class="mt-2 small text-muted"></div>
-      <div class="help-inline mt-2">
-        جدول گزارش باید پنج ستون «محل بازدید»، «تاریخ»، «رودخانه»، «کارشناس بازدید کننده» و «راننده» را داشته باشد.
-        اطلاعات فقط پس از کلیک روی «ذخیره اطلاعات» ثبت می‌شود؛ در صورت ناموفق بودن استخراج، فرم را دستی تکمیل کنید.
-      </div>
-    </div>
-  </div>
-  {% endif %}
 
   <div class="card mt-3">
     <div class="card-header d-flex justify-content-between">

@@ -51,6 +51,7 @@ COLUMN_ALIASES = {
 }
 
 _SPLIT_ITEMS = re.compile(r"[،,؛;]+")
+_DATE_SEARCH = re.compile(r"\d{1,4}\s*[/\-.]\s*\d{1,2}\s*[/\-.]\s*\d{1,4}")
 _DATE_YMD = re.compile(r"(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})")
 _DATE_DMY = re.compile(r"(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})")
 
@@ -97,14 +98,118 @@ def _line_words(words: list[dict]) -> list[list[dict]]:
     return lines
 
 
+def _char_bbox(word: dict, index: int) -> tuple[float, float, float, float]:
+    """مختصات تقریبی یک نویسه از کلمه؛ چیدمان فارسی راست‌به‌چپ است.
+
+    نویسه اول متن منطقی در سمت راست کلمه قرار می‌گیرد.
+    """
+    x0, y0, x1, y1 = word["bbox"]
+    chars = _key(word["text"])
+    total = len(chars) or 1
+    width = x1 - x0
+    left = x1 - width * (index + 1) / total
+    right = x1 - width * index / total
+    return (left, y0, right, y1)
+
+
+def _column_at_x(x: float, ranges: dict[str, tuple[float, float]]) -> str | None:
+    """نام ستونی که نقطه افقی x در آن قرار دارد."""
+    for field, (left, right) in ranges.items():
+        if left <= x < right:
+            return field
+    return None
+
+
+def _line_logical_stream(line: list[dict]) -> tuple[str, list[tuple[dict, int]]]:
+    """متن خط به ترتیب منطقی (راست‌به‌چپ) بدون فاصله، همراه مبدأ هر نویسه."""
+    ordered = [
+        word for word in sorted(line, key=lambda item: item["bbox"][2], reverse=True) if _key(word["text"])
+    ]
+    chars: list[str] = []
+    owner: list[tuple[dict, int]] = []
+    for word in ordered:
+        for index, char in enumerate(_key(word["text"])):
+            chars.append(char)
+            owner.append((word, index))
+    return "".join(chars), owner
+
+
+def _header_row_from_line(line: list[dict]) -> list[tuple[str, tuple[float, float, float, float]]] | None:
+    """لایه دوم تشخیص عنوان‌ها: تطبیق در سطح نویسه.
+
+    اگر عنوان‌های جدول در استخراج متن به هم چسبیده باشند (بدون فاصله)، تطبیق
+    کلمه‌به‌کلمه شکست می‌خورد؛ این تابع متن خط را بدون فاصله می‌سازد و عنوان
+    هر ستون را در آن جست‌وجو می‌کند. مختصات هر عنوان از بازه نویسه‌های آن در
+    کلمه‌های واقعی صفحه به دست می‌آید.
+    """
+    text, owner = _line_logical_stream(line)
+    if not text:
+        return None
+
+    row: dict[str, tuple[float, float, float, float]] = {}
+    for field, aliases in COLUMN_ALIASES.items():
+        for alias in sorted(aliases, key=lambda value: -len(_key(value))):
+            alias_key = _key(alias)
+            if not alias_key:
+                continue
+            start = text.find(alias_key)
+            if start < 0:
+                continue
+            end = start + len(alias_key)
+            first_word, first_index = owner[start]
+            last_word, last_index = owner[end - 1]
+            first_bbox = _char_bbox(first_word, first_index)
+            last_bbox = _char_bbox(last_word, last_index)
+            involved = [word for word, _index in owner[start:end]]
+            row[field] = (
+                min(first_bbox[0], last_bbox[0]),
+                min(word["bbox"][1] for word in involved),
+                max(first_bbox[2], last_bbox[2]),
+                max(word["bbox"][3] for word in involved),
+            )
+            break
+
+    if len(row) != len(FIELD_LABELS):
+        return None
+
+    centers = sorted((bbox[0] + bbox[2]) / 2 for bbox in row.values())
+    if any(right - left < 2.0 for left, right in zip(centers, centers[1:])):
+        return None
+    return [(field, row[field]) for field in FIELD_LABELS]
+
+
+def _row_from_word_matches(
+    matches: list[tuple[str, tuple[float, float, float, float]]],
+) -> list[tuple[str, tuple[float, float, float, float]]] | None:
+    """ساخت ردیف عنوان از تطبیق‌های کلمه‌به‌کلمه در یک خط افقی."""
+    if not matches:
+        return None
+    anchors = {field: [] for field in FIELD_LABELS}
+    for field, bbox in matches:
+        anchors[field].append(bbox)
+    anchor_field = max(anchors, key=lambda name: len(anchors[name]))
+    for anchor in anchors[anchor_field]:
+        anchor_top = anchor[1]
+        row: dict[str, tuple[float, float, float, float]] = {}
+        for field, boxes in anchors.items():
+            for bbox in boxes:
+                if abs(bbox[1] - anchor_top) <= 4.0:
+                    row[field] = bbox
+                    break
+        if len(row) == len(FIELD_LABELS):
+            return [(field, row[field]) for field in FIELD_LABELS]
+    return None
+
+
 def _find_headers(words: list[dict]) -> list[tuple[str, tuple[float, float, float, float]]] | None:
     """یافتن ردیف عنوان پنج ستون و محدوده هر عنوان.
 
-    جست‌وجو در سطح کلمه انجام می‌شود تا چسبیدن سلول‌های عنوان در استخراج متن
-    مشکلی ایجاد نکند؛ عنوان‌ها باید در یک ردیف افقی باشند.
+    ابتدا تطبیق کلمه‌به‌کلمه آزمایش می‌شود؛ اگر عنوان‌ها در استخراج متن به هم
+    چسبیده باشند، تطبیق نویسه‌به‌نویسه انجام می‌شود.
     """
     matches: list[tuple[str, tuple[float, float, float, float]]] = []
-    for line in _line_words(words):
+    lines = _line_words(words)
+    for line in lines:
         ordered = sorted(line, key=lambda item: item["index"])
         for field, aliases in COLUMN_ALIASES.items():
             for alias in sorted(aliases, key=lambda value: -len(value.split())):
@@ -121,23 +226,15 @@ def _find_headers(words: list[dict]) -> list[tuple[str, tuple[float, float, floa
                     )
                     matches.append((field, bbox))
                     break
-    if not matches:
-        return None
+    result = _row_from_word_matches(matches)
+    if result:
+        return result
 
-    anchors = {field: [] for field in FIELD_LABELS}
-    for field, bbox in matches:
-        anchors[field].append(bbox)
-    anchor_field = max(anchors, key=lambda name: len(anchors[name]))
-    for anchor in anchors[anchor_field]:
-        anchor_top = anchor[1]
-        row: dict[str, tuple[float, float, float, float]] = {}
-        for field, boxes in anchors.items():
-            for bbox in boxes:
-                if abs(bbox[1] - anchor_top) <= 4.0:
-                    row[field] = bbox
-                    break
-        if len(row) == len(FIELD_LABELS):
-            return [(field, row[field]) for field in FIELD_LABELS]
+    # لایه دوم: عنوان‌ها ممکن است در استخراج متن به هم چسبیده باشند
+    for line in lines:
+        row = _header_row_from_line(line)
+        if row:
+            return row
     return None
 
 
@@ -167,8 +264,14 @@ def _table_rows(
     words: list[dict], header_bottom: float, ranges: dict[str, tuple[float, float]], line_height: float
 ) -> list[list[dict]]:
     """ردیف‌های ناحیه جدول؛ پس از فاصله عمودی بزرگ (متن گزارش) جدول تمام می‌شود."""
+    left_edge = min(left for left, _right in ranges.values())
+    right_edge = max(right for _left, right in ranges.values())
     candidates = [
-        word for word in words if word["bbox"][1] >= header_bottom - 2 and _column_of(word, ranges)
+        word
+        for word in words
+        if word["bbox"][1] >= header_bottom - 2
+        and word["bbox"][2] > left_edge
+        and word["bbox"][0] < right_edge
     ]
     rows: list[list[dict]] = []
     for word in sorted(candidates, key=lambda item: (round((item["bbox"][1] + item["bbox"][3]) / 2, 1), item["index"])):
@@ -205,15 +308,120 @@ def _table_rows(
     return kept
 
 
-def _cell_items(rows: list[list[dict]], field: str, ranges: dict[str, tuple[float, float]]) -> list[str]:
+def _forced_columns(text: str) -> dict[int, str]:
+    """نویسه‌هایی که ستونشان از روی محتوا قطعی است (تاریخ و نام رودخانه).
+
+    وقتی سلول‌ها در استخراج متن به هم چسبیده‌اند، تقسیم هندسی برای ارقام تاریخ
+    دقیق نیست؛ تاریخ با الگوی خودش و رودخانه با نام‌های شناخته‌شده پیدا می‌شوند.
+    """
+    forced: dict[int, str] = {}
+    search_text = normalize_digits(text)
+    match = _DATE_SEARCH.search(search_text)
+    start = 0
+    if match:
+        for index in range(match.start(), match.end()):
+            forced[index] = "date"
+        start = match.end()
+
+    tail = search_text[start:]
+    for name in RIVER_NAMES:
+        name_key = _key(name)
+        if not name_key:
+            continue
+        position = tail.find(name_key)
+        if position < 0:
+            continue
+        for index in range(start + position, start + position + len(name_key)):
+            forced[index] = "river"
+        break
+    return forced
+
+
+def _word_single_column(
+    word: dict, ranges: dict[str, tuple[float, float]]
+) -> str | None:
+    """ستون قطعی کلمه‌ای که با حاشیه اطمینان کاملاً در یک ستون است."""
+    x0, _y0, x1, _y1 = word["bbox"]
+    tolerance = (x1 - x0) * 0.25
+    spanned = [
+        name
+        for name, (left, right) in ranges.items()
+        if x0 < right - tolerance and x1 > left + tolerance
+    ]
+    if len(spanned) <= 1:
+        return _column_at_x((x0 + x1) / 2, ranges)
+    return None
+
+
+def _row_fragments(
+    row: list[dict], ranges: dict[str, tuple[float, float]]
+) -> dict[str, list[str]]:
+    """قطعه‌های متنی هر ستون در یک خط.
+
+    اگر چند سلول در استخراج متن به هم چسبیده باشند، متن خط به ترتیب منطقی
+    (راست‌به‌چپ) نویسه‌به‌نویسه بین ستون‌ها تقسیم می‌شود؛ بنابراین مقدار هیچ
+    ستونی حذف نمی‌شود.
+    """
+    text, owner = _line_logical_stream(row)
+    fragments: dict[str, list[str]] = {field: [] for field in ranges}
+    if not text:
+        return fragments
+
+    forced = _forced_columns(text)
+    shortcuts = {
+        id(word): _word_single_column(word, ranges)
+        for word in row
+        if _key(word["text"])
+    }
+
+    current: str | None = None
+    buffer: list[str] = []
+    last_word_id: int | None = None
+    for index, char in enumerate(text):
+        word, word_index = owner[index]
+        if id(word) != last_word_id:
+            if buffer and current is not None:
+                fragments[current].append("".join(buffer))
+            buffer = []
+            last_word_id = id(word)
+        field = forced.get(index) or shortcuts.get(id(word))
+        if field is None:
+            x0, _y0, x1, _y1 = word["bbox"]
+            total = len(_key(word["text"])) or 1
+            center = x1 - (x1 - x0) * (word_index + 0.5) / total
+            field = _column_at_x(center, ranges)
+        if field != current:
+            if buffer and current is not None:
+                fragments[current].append("".join(buffer))
+            buffer = []
+            current = field
+        if field is not None:
+            buffer.append(char)
+    if buffer and current is not None:
+        fragments[current].append("".join(buffer))
+    return fragments
+
+
+def _rows_column_lines(
+    rows: list[list[dict]], ranges: dict[str, tuple[float, float]]
+) -> dict[str, list[str]]:
+    """متن هر ستون به تفکیک خطوط؛ مقادیر چندخطی سلول‌ها حفظ می‌شوند."""
+    lines: dict[str, list[str]] = {field: [] for field in ranges}
+    for row in rows:
+        for field, parts in _row_fragments(row, ranges).items():
+            text = _clean(" ".join(parts))
+            if text:
+                lines[field].append(text)
+    return lines
+
+
+def _cell_items(
+    rows: list[list[dict]], field: str, ranges: dict[str, tuple[float, float]]
+) -> list[str]:
     """مقادیر یک ستون به ترتیب سطرها؛ هر سطر ممکن است چند مقدار داشته باشد."""
     items: list[str] = []
-    for row in rows:
-        cell_words = [word for word in row if _column_of(word, ranges) == field]
-        if not cell_words:
-            continue
-        text = " ".join(word["text"] for word in sorted(cell_words, key=lambda item: item["index"]))
-        for part in _SPLIT_ITEMS.split(text):
+    for line in _rows_column_lines(rows, ranges)[field]:
+        for part in _SPLIT_ITEMS.split(line):
             part = _clean(part)
             if part and part not in items:
                 items.append(part)
@@ -221,7 +429,16 @@ def _cell_items(rows: list[list[dict]], field: str, ranges: dict[str, tuple[floa
 
 
 def _cell_text(rows: list[list[dict]], field: str, ranges: dict[str, tuple[float, float]]) -> str:
-    parts = _cell_items(rows, field, ranges)
+    return " ".join(_rows_column_lines(rows, ranges)[field])
+
+
+def _table_plain_text(rows: list[list[dict]]) -> str:
+    """متن کل ناحیه جدول به ترتیب منطقی و بدون فاصله (برای بازیابی‌های اطمینانی)."""
+    parts = []
+    for row in rows:
+        text, _owner = _line_logical_stream(row)
+        if text:
+            parts.append(text)
     return " ".join(parts)
 
 
@@ -297,6 +514,18 @@ def extract_visit_data(pdf_bytes: bytes) -> dict:
             "inspector": _cell_items(rows, "inspector", ranges),
             "driver": _clean(_cell_text(rows, "driver", ranges)),
         }
+
+        # بازیابی اطمینانی: اگر مرز ستون‌ها در اثر چسبیدن متن دقیق نبود
+        table_text = _table_plain_text(rows)
+        if not data["date"]:
+            data["date"] = _parse_date(table_text)
+        if data["river"] not in RIVER_NAMES:
+            table_key = _key(table_text)
+            for name in RIVER_NAMES:
+                name_key = _key(name)
+                if name_key and name_key in table_key:
+                    data["river"] = name
+                    break
     finally:
         document.close()
 
