@@ -120,6 +120,96 @@ def _column_at_x(x: float, ranges: dict[str, tuple[float, float]]) -> str | None
     return None
 
 
+def _page_chars(page) -> list[dict]:
+    """همه نویسه‌های صفحه با مختصات دقیق خودشان (وابسته به تقسیم‌بندی کلمه‌ها نیست)."""
+    chars: list[dict] = []
+    index = 0
+    for block in page.get_text("rawdict")["blocks"]:
+        for line in block.get("lines", []):
+            for span in line["spans"]:
+                for char in span.get("chars", []):
+                    text = char.get("c", "")
+                    if not text or not text.strip():
+                        continue
+                    chars.append({"char": text, "bbox": tuple(char["bbox"]), "index": index})
+                    index += 1
+    return chars
+
+
+def _char_lines(chars: list[dict]) -> list[list[dict]]:
+    """گروه‌بندی نویسه‌ها در خطوط افقی بر اساس مرکز عمودی."""
+    lines: list[list[dict]] = []
+    for char in sorted(
+        chars, key=lambda item: (round((item["bbox"][1] + item["bbox"][3]) / 2, 1), item["index"])
+    ):
+        center = (char["bbox"][1] + char["bbox"][3]) / 2
+        if lines:
+            last_center = sum((item["bbox"][1] + item["bbox"][3]) / 2 for item in lines[-1]) / len(
+                lines[-1]
+            )
+            if abs(center - last_center) <= 3.0:
+                lines[-1].append(char)
+                continue
+        lines.append([char])
+    return lines
+
+
+def _header_row_from_chars(chars: list[dict]) -> list[tuple[str, tuple[float, float, float, float]]] | None:
+    """لایه سوم تشخیص عنوان‌ها: از روی نویسه‌های واقعی صفحه.
+
+    ترتیب منطقی هر خط با چیدن نویسه‌ها از راست به چپ ساخته می‌شود؛ پس تقسیم
+    کلمه‌ها یا جابه‌جایی چند نویسه در استخراج متن اهمیتی ندارد. مختصات هر عنوان
+    از کادر واقعی نویسه‌های همان عنوان می‌آید.
+    """
+    for line in _char_lines(chars):
+        ordered = sorted(line, key=lambda item: item["bbox"][2], reverse=True)
+        pieces: list[str] = []
+        used: list[dict] = []
+        for char in ordered:
+            key = normalize_persian_text(char["char"])
+            key = re.sub(r"\s+", "", key)
+            if not key:
+                continue
+            pieces.append(key)
+            used.append(char)
+        text = "".join(pieces)
+        if not text:
+            continue
+
+        row: dict[str, tuple[float, float, float, float]] = {}
+        taken: list[tuple[int, int]] = []
+        for field, aliases in COLUMN_ALIASES.items():
+            for alias in sorted(aliases, key=lambda value: -len(_key(value))):
+                alias_key = _key(alias)
+                if not alias_key:
+                    continue
+                start = text.find(alias_key)
+                while start >= 0 and any(
+                    start < end and start + len(alias_key) > begin for begin, end in taken
+                ):
+                    start = text.find(alias_key, start + 1)
+                if start < 0:
+                    continue
+                end = start + len(alias_key)
+                boxes = [char["bbox"] for char in used[start:end]]
+                row[field] = (
+                    min(box[0] for box in boxes),
+                    min(box[1] for box in boxes),
+                    max(box[2] for box in boxes),
+                    max(box[3] for box in boxes),
+                )
+                taken.append((start, end))
+                break
+
+        if len(row) != len(FIELD_LABELS):
+            continue
+        centers = sorted((bbox[0] + bbox[2]) / 2 for bbox in row.values())
+        if any(right - left < 2.0 for left, right in zip(centers, centers[1:])):
+            continue
+        return [(field, row[field]) for field in FIELD_LABELS]
+    return None
+
+
 def _line_logical_stream(line: list[dict]) -> tuple[str, list[tuple[dict, int]]]:
     """متن خط به ترتیب منطقی (راست‌به‌چپ) بدون فاصله، همراه مبدأ هر نویسه."""
     ordered = [
@@ -201,7 +291,9 @@ def _row_from_word_matches(
     return None
 
 
-def _find_headers(words: list[dict]) -> list[tuple[str, tuple[float, float, float, float]]] | None:
+def _find_headers(
+    words: list[dict], chars: list[dict] | None = None
+) -> list[tuple[str, tuple[float, float, float, float]]] | None:
     """یافتن ردیف عنوان پنج ستون و محدوده هر عنوان.
 
     ابتدا تطبیق کلمه‌به‌کلمه آزمایش می‌شود؛ اگر عنوان‌ها در استخراج متن به هم
@@ -233,6 +325,12 @@ def _find_headers(words: list[dict]) -> list[tuple[str, tuple[float, float, floa
     # لایه دوم: عنوان‌ها ممکن است در استخراج متن به هم چسبیده باشند
     for line in lines:
         row = _header_row_from_line(line)
+        if row:
+            return row
+
+    # لایه سوم: تقسیم کلمه‌ها در استخراج متن معیوب است؛ از نویسه‌های واقعی
+    if chars:
+        row = _header_row_from_chars(chars)
         if row:
             return row
     return None
@@ -489,7 +587,8 @@ def extract_visit_data(pdf_bytes: bytes) -> dict:
             candidate_words = _page_words(candidate_page)
             if candidate_words and page is None:
                 page, words = candidate_page, candidate_words
-            candidate_headers = _find_headers(candidate_words)
+            candidate_chars = _page_chars(candidate_page) if candidate_words else []
+            candidate_headers = _find_headers(candidate_words, candidate_chars)
             if candidate_headers:
                 headers = candidate_headers
                 page, words = candidate_page, candidate_words

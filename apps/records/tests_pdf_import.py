@@ -328,3 +328,57 @@ class GluedTableTests(TestCase):
         row = [_word("1405/09/20کارون", 263.0, 168.0, 417.0, 184.0, 0)]
         self.assertIn("کارون", _cell_items([row], "river", ranges))
         self.assertEqual(_parse_date(_cell_text([row], "date", ranges)), "1405/09/20")
+
+
+def _chars(text, left, right, y0, y1, start_index=0):
+    """نویسه‌های یک ردیف به ترتیب چیدمان راست‌به‌چپ."""
+    chars = [char for char in text if not char.isspace()]
+    step = (right - left) / max(len(chars), 1)
+    result = []
+    for position, char in enumerate(chars):
+        x1 = right - step * position
+        result.append(
+            {"char": char, "bbox": (x1 - step, y0, x1, y1), "index": start_index + position}
+        )
+    return result
+
+
+class RawCharHeaderTests(TestCase):
+    """تشخیص عنوان‌ها از روی نویسه‌های واقعی صفحه، وقتی تقسیم کلمه‌ها معیوب است."""
+
+    def test_headers_found_from_chars_without_usable_words(self):
+        chars = _chars("محل بازدید تاریخ رودخانه کارشناس بازدیدکننده راننده", 40.0, 570.0, 140.0, 156.0)
+        headers = _find_headers([], chars)
+        self.assertIsNotNone(headers, "عنوان‌ها باید از نویسه‌ها شناسایی شوند")
+        self.assertEqual(
+            [field for field, _bbox in headers], ["place", "date", "river", "inspector", "driver"]
+        )
+        centers = {field: (bbox[0] + bbox[2]) / 2 for field, bbox in headers}
+        self.assertGreater(centers["place"], centers["date"])
+        self.assertGreater(centers["date"], centers["river"])
+        self.assertGreater(centers["river"], centers["inspector"])
+        self.assertGreater(centers["inspector"], centers["driver"])
+
+    def test_reversed_char_pair_inside_title_is_repaired(self):
+        chars = _chars("محل بازدید تاریخ رودخانه کارشناس بازدیدکننده راننده", 40.0, 570.0, 140.0, 156.0)
+        # جابه‌جایی دو نویسه «ی» و «د» در عنوان کارشناس، مانند فایل واقعی گزارش
+        letters = [char["char"] for char in chars]
+        title = list("کارشناسبازدید")
+        start = next(
+            (
+                position
+                for position in range(len(letters) - len(title))
+                if letters[position : position + len(title)] == title
+            ),
+            None,
+        )
+        self.assertIsNotNone(start, "عنوان کارشناس در متن آزمایش پیدا نشد")
+        # مانند فایل واقعی: ترتیب نویسه‌ها در متن استخراج‌شده معکوس است ولی چیدمان صفحه درست است
+        last_y = start + len(title) - 2
+        first, second = chars[last_y], chars[last_y + 1]
+        first["char"], second["char"] = second["char"], first["char"]
+        first["bbox"], second["bbox"] = second["bbox"], first["bbox"]
+        self.assertEqual("".join(char["char"] for char in chars)[start : start + len(title)], "کارشناسبازددی")
+        headers = _find_headers([], chars)
+        self.assertIsNotNone(headers, "جابه‌جایی نویسه نباید تشخیص را بشکند")
+        self.assertEqual(len(headers), 5)
