@@ -37,6 +37,23 @@
     </div>
   </div>
   {% endif %}
+  {% if section_key == "samab" %}
+  <div class="card mb-3">
+    <div class="card-header">تکمیل خودکار از گزارش PDF</div>
+    <div class="card-body">
+      <div class="pdf-dropzone" data-samab-pdf-zone="{% url 'samab_pdf_extract' %}" data-max-mb="{{ max_size_mb }}" tabindex="0" role="button">
+        <input type="file" accept=".pdf,application/pdf" class="d-none">
+        <div class="pdf-dropzone-title">فایل گزارش ساماب را اینجا رها کنید</div>
+        <div class="help-inline">یا برای انتخاب فایل کلیک کنید — فقط PDF، حداکثر {{ max_size_mb|fa }} مگابایت</div>
+      </div>
+      <div data-samab-pdf-status class="mt-2 small text-muted"></div>
+      <div class="help-inline mt-2">
+        گزارش باید شامل سربرگ «تاریخ» و «شماره»، نام متقاضی با کد اشتراک و جدول پنج‌ردیفی وضعیت اراضی با ستون «مساحت (هکتار)» باشد.
+        فایل PDF به پیوست همین رکورد ثبت می‌شود. اطلاعات فقط پس از کلیک روی «ذخیره اطلاعات» ثبت می‌شود؛ در صورت ناموفق بودن استخراج، فرم را دستی تکمیل کنید.
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <div class="card">
     <div class="card-header">اطلاعات {{ section.singular }}</div>
@@ -133,4 +150,5 @@
 {% block extra_js %}
 {% load static %}
 {% if section_key == "visit" %}<script src="{% static 'js/visit_pdf.js' %}"></script>{% endif %}
+{% if section_key == "samab" %}<script src="{% static 'js/samab_pdf.js' %}"></script>{% endif %}
 {% endblock %}

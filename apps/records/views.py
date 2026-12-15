@@ -25,6 +25,7 @@ from . import attachments as attachment_service
 from . import forms as record_forms
 from .models import Attachment
 from .pdf_import import PdfImportError, extract_visit_data
+from .samab_pdf_import import extract_samab_data, samab_form_values
 from .registry import SECTIONS, get_section
 from .search import apply_filters, parse_filters, persian_regex, rivers_in_use
 
@@ -374,6 +375,40 @@ def visit_pdf_extract(request):
     finally:
         upload.seek(0)
     return JsonResponse({"ok": True, "data": visit_form_values(data)})
+
+
+@require_POST
+def samab_pdf_extract(request):
+    """استخراج اطلاعات گزارش ساماب از PDF بدون ایجاد هیچ رکوردی."""
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"ok": False, "error": "برای استفاده از این قابلیت باید وارد سامانه شوید."}, status=403
+        )
+    if not request.user.can_edit_section("samab"):
+        raise PermissionDenied("شما اجازه ثبت یا ویرایش در این بخش را ندارید.")
+
+    upload = request.FILES.get("pdf")
+    if upload is None:
+        return JsonResponse({"ok": False, "error": "فایلی برای پردازش ارسال نشد."}, status=400)
+    if os.path.splitext(upload.name or "")[1].lower() != ".pdf":
+        return JsonResponse(
+            {"ok": False, "error": "فرمت فایل نامعتبر است؛ فقط فایل PDF پذیرفته می‌شود."}, status=400
+        )
+    try:
+        attachment_service.validate_upload(upload)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=400)
+
+    try:
+        data = extract_samab_data(upload.read())
+    except PdfImportError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    except Exception:
+        logger.exception("خطای غیرمنتظره در استخراج اطلاعات PDF ساماب")
+        return JsonResponse({"ok": False, "error": "استخراج اطلاعات با خطا مواجه شد."}, status=400)
+    finally:
+        upload.seek(0)
+    return JsonResponse({"ok": True, "data": samab_form_values(data)})
 
 
 def section_export(request, section):
