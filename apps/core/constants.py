@@ -39,6 +39,19 @@ VIOLATION_FORM_CHOICES = VIOLATION_CHOICES + [(OTHER_VALUE, OTHER_LABEL)]
 RIVER_NAMES = [name for name, _ in RIVER_CHOICES]
 VIOLATION_NAMES = [name for name, _ in VIOLATION_CHOICES]
 
+# موضوعات مجموعه تصاویر
+IMAGE_SUBJECT_CHOICES = [
+    ("ساخت و ساز", "ساخت و ساز"),
+    ("احداث حوضچه پرورش آبزیان", "احداث حوضچه پرورش آبزیان"),
+    ("کشت در بستر سیلابی", "کشت در بستر سیلابی"),
+    ("تسطیح اراضی بستر", "تسطیح اراضی بستر"),
+    ("فعالیت غیرمجاز در بستر سیلابی", "فعالیت غیرمجاز در بستر سیلابی"),
+    ("تصرف بستر و حریم رودخانه", "تصرف بستر و حریم رودخانه"),
+    ("تخریب سیل‌بند", "تخریب سیل‌بند"),
+]
+IMAGE_SUBJECT_NAMES = [name for name, _ in IMAGE_SUBJECT_CHOICES]
+IMAGE_SUBJECT_FORM_CHOICES = IMAGE_SUBJECT_CHOICES + [(OTHER_VALUE, OTHER_LABEL)]
+
 SAMIR_REGISTERED_CHOICES = [
     (True, "ثبت گردید"),
     (False, "ثبت نگردید"),

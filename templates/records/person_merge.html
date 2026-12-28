@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}ادغام اشخاص تکراری | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">ادغام اشخاص تکراری</h5>
+    <p class="text-muted small mb-0">سوابق و تصاویر شخص مبدأ به شخص مقصد منتقل می‌شوند؛ هیچ سابقه یا فایلی حذف نمی‌شود.</p>
+  </div>
+  <a href="{% url 'persons_list' %}" class="btn btn-sm btn-outline-secondary">بازگشت به فهرست اشخاص</a>
+</div>
+
+<div class="alert alert-info small">
+  شخص «تکراری (مبدأ)» پس از انتقال همه سوابق و مجموعه تصاویرش به «شخص اصلی (مقصد)» حذف می‌شود. فایل‌های پیوست و تصاویر دست‌نخورده باقی می‌مانند.
+</div>
+
+<form method="post" data-loading="true">
+  {% csrf_token %}
+  <div class="card">
+    <div class="card-header">انتخاب اشخاص برای ادغام</div>
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.source %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.target %}</div>
+      </div>
+      {% if form.non_field_errors %}<div class="invalid-feedback d-block">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="help-inline mt-2">برای مشاهده سوابق هر شخص قبل از ادغام، از <a href="{% url 'persons_list' %}">فهرست اشخاص</a> استفاده کنید.</div>
+    </div>
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-primary px-4">ادغام اشخاص</button>
+    <a href="{% url 'persons_list' %}" class="btn btn-outline-secondary">انصراف</a>
+  </div>
+</form>
+{% endblock %}

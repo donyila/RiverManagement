@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}اشخاص | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">اشخاص</h5>
+    <p class="text-muted small mb-0">پرونده جامع سوابق هر شخص در بخش‌های مختلف سامانه</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if can_access_images %}
+      <a href="{% url 'images_list' %}" class="btn btn-sm btn-outline-secondary">گالری تصاویر</a>
+    {% endif %}
+    {% if can_edit %}
+      <a href="{% url 'person_merge' %}" class="btn btn-sm btn-outline-secondary">ادغام اشخاص تکراری</a>
+      <a href="{% url 'person_create' %}" class="btn btn-sm btn-primary btn-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        ثبت شخص جدید
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="form-label" for="q">جستجوی سریع نام شخص</label>
+        <input type="search" class="form-control" id="q" name="q" value="{{ q }}" placeholder="بخشی از نام شخص">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="sort">مرتب‌سازی</label>
+        <select class="form-select" id="sort" name="sort">
+          <option value="name" {% if sort == "name" %}selected{% endif %}>نام (الف تا ی)</option>
+          <option value="name_desc" {% if sort == "name_desc" %}selected{% endif %}>نام (ی تا الف)</option>
+          <option value="total_desc" {% if sort == "total_desc" %}selected{% endif %}>بیشترین تعداد سوابق</option>
+          <option value="total" {% if sort == "total" %}selected{% endif %}>کمترین تعداد سوابق</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="per_page">تعداد</label>
+        <select class="form-select" id="per_page" name="per_page">
+          {% for size in page_sizes %}<option value="{{ size }}" {% if size == current_per_page %}selected{% endif %}>{{ size|fa }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary">اعمال</button>
+        <a href="{% url 'persons_list' %}" class="btn btn-outline-secondary">پاک‌سازی</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>فهرست اشخاص</span>
+    <span class="badge-soft">{{ total_count|fa }} شخص</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>ردیف</th>
+          <th>نام شخص</th>
+          {% for col in section_columns %}<th class="text-center">{{ col.title }}</th>{% endfor %}
+          {% if show_images %}<th class="text-center">مجموعه تصاویر</th>{% endif %}
+          <th class="text-center no-print">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for person in persons %}
+          <tr>
+            <td class="num">{{ person.row_number|fa }}</td>
+            <td><a href="{% url 'persons_detail' person.pk %}" class="fw-semibold">{{ person.full_name }}</a></td>
+            {% for col in section_columns %}
+              <td class="text-center num">
+                {% with count=person|attr:col.count_attr %}
+                  {% if count %}
+                    <a href="{% url 'person_section' person.pk col.key %}" class="badge-soft">{{ count|fa }}</a>
+                  {% else %}<span class="text-muted">۰</span>{% endif %}
+                {% endwith %}
+              </td>
+            {% endfor %}
+            {% if show_images %}
+              <td class="text-center num">
+                {% if person.photo_set_count %}<span class="badge-soft">{{ person.photo_set_count|fa }}</span>{% else %}<span class="text-muted">۰</span>{% endif %}
+              </td>
+            {% endif %}
+            <td class="text-center no-print">
+              <div class="table-actions">
+                <a href="{% url 'persons_detail' person.pk %}" class="btn btn-sm btn-outline-primary">مشاهده سوابق</a>
+                {% if can_edit %}<a href="{% url 'person_update' person.pk %}" class="btn btn-sm btn-outline-secondary">ویرایش</a>{% endif %}
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4"><div class="empty-state">شخصی یافت نشد.{% if can_edit %}<div class="mt-2"><a href="{% url 'person_create' %}" class="btn btn-sm btn-primary">ثبت شخص جدید</a></div>{% endif %}</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "partials/_pagination.html" %}
+{% endblock %}

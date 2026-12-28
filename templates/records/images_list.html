@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}تصاویر | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">گالری تصاویر</h5>
+    <p class="text-muted small mb-0">ثبت و مشاهده تصاویر مناطق، رودخانه‌ها، تصرفات و تخلفات بستر و حریم رودخانه‌ها</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if can_access_persons %}
+      <a href="{% url 'persons_list' %}" class="btn btn-sm btn-outline-secondary">اشخاص</a>
+    {% endif %}
+    {% if can_edit %}
+      <a href="{% url 'images_create' %}" class="btn btn-sm btn-primary btn-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        ثبت مجموعه تصاویر جدید
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+{% if date_errors %}
+  <div class="alert alert-warning">{% for e in date_errors %}{{ e }} {% endfor %}</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-12 col-md-3">
+        <label class="form-label" for="q">جستجو</label>
+        <input type="search" class="form-control" id="q" name="q" value="{{ q }}" placeholder="نام شخص، منطقه، موضوع ...">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="river">رودخانه</label>
+        <select class="form-select" id="river" name="river">
+          <option value="">همه</option>
+          {% for r in rivers %}<option value="{{ r }}" {% if filters.river == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="subject">موضوع</label>
+        <select class="form-select" id="subject" name="subject">
+          <option value="">همه</option>
+          {% for s in subjects %}<option value="{{ s }}" {% if filters.subject == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="region">منطقه – روستا</label>
+        <input type="text" class="form-control" id="region" name="region" value="{{ filters.region }}" placeholder="بخشی از نام">
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="date_from">از تاریخ</label>
+        <input type="text" class="form-control jalali-date" id="date_from" name="date_from" value="{{ filters.date_from }}" data-jalali="1" placeholder="۱۴۰۳/۰۵/۱۲" dir="ltr">
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="date_to">تا تاریخ</label>
+        <input type="text" class="form-control jalali-date" id="date_to" name="date_to" value="{{ filters.date_to }}" data-jalali="1" placeholder="۱۴۰۳/۰۵/۱۲" dir="ltr">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="sort">مرتب‌سازی</label>
+        <select class="form-select" id="sort" name="sort">
+          <option value="newest" {% if filters.sort != "oldest" %}selected{% endif %}>جدیدترین</option>
+          <option value="oldest" {% if filters.sort == "oldest" %}selected{% endif %}>قدیمی‌ترین</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="per_page">تعداد</label>
+        <select class="form-select" id="per_page" name="per_page">
+          {% for size in page_sizes %}<option value="{{ size }}" {% if size == current_per_page %}selected{% endif %}>{{ size|fa }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary">اعمال فیلتر</button>
+        <a href="{% url 'images_list' %}" class="btn btn-outline-secondary">پاک‌سازی</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <span class="text-muted small">تعداد مجموعه‌ها: <span class="badge-soft">{{ total_count|fa }}</span></span>
+</div>
+
+<div class="row g-3">
+  {% for set in photosets %}
+    <div class="col-12 col-sm-6 col-xl-4">
+      <div class="card h-100 gallery-card">
+        <a href="{% url 'images_detail' set.pk %}" class="gallery-cover">
+          {% if set.cover_photo %}
+            <img src="{% url 'photo_thumbnail' set.cover_photo.pk %}" alt="{{ set.subject }}" loading="lazy" class="gallery-cover-img">
+          {% else %}
+            <div class="gallery-cover-empty">بدون تصویر</div>
+          {% endif %}
+          <span class="gallery-count">{{ set.photos_total|fa }} تصویر</span>
+        </a>
+        <div class="card-body">
+          <h6 class="mb-1">{{ set.person.full_name }}</h6>
+          <div class="small text-muted mb-2">
+            {{ set.river }}{% if set.region %} — {{ set.region }}{% endif %}
+          </div>
+          <div class="mb-2"><span class="section-tag">{{ set.subject }}</span></div>
+          <div class="small text-muted mb-3">تاریخ ثبت: <span class="num">{{ set.persian_date }}</span></div>
+          <div class="d-flex flex-wrap gap-1">
+            <a href="{% url 'images_detail' set.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>
+            <a href="{% url 'images_zip' set.pk %}" class="btn btn-sm btn-outline-secondary">دریافت تصاویر ZIP</a>
+            {% if can_edit %}<a href="{% url 'images_update' set.pk %}" class="btn btn-sm btn-outline-secondary">ویرایش</a>{% endif %}
+            {% if can_delete %}<a href="{% url 'images_delete' set.pk %}" class="btn btn-sm btn-outline-danger">حذف</a>{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  {% empty %}
+    <div class="col-12">
+      <div class="card"><div class="card-body">
+        <div class="empty-state">
+          <div>مجموعه تصویری یافت نشد.</div>
+          {% if can_edit %}<a href="{% url 'images_create' %}" class="btn btn-sm btn-primary mt-2">ثبت اولین مجموعه تصاویر</a>{% endif %}
+        </div>
+      </div></div>
+    </div>
+  {% endfor %}
+</div>
+
+{% include "partials/_pagination.html" %}
+{% endblock %}

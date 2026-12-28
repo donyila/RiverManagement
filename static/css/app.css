@@ -349,3 +349,84 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--brand-dark); }
 }
 .pdf-dropzone.is-busy { opacity: .6; pointer-events: none; }
 .pdf-dropzone-title { font-weight: 600; margin-bottom: .25rem; }
+
+/* ---------------------------------------------------------- ماژول تصاویر */
+.gallery-card { overflow: hidden; }
+.gallery-cover {
+  position: relative; display: block; height: 190px; overflow: hidden;
+  background: #e9f1f3; color: var(--brand);
+}
+.gallery-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-cover-empty { height: 100%; display: grid; place-items: center; color: var(--muted); font-size: .82rem; }
+.gallery-count {
+  position: absolute; inset-inline-start: 10px; bottom: 10px;
+  background: rgba(22, 59, 69, .78); color: #fff; border-radius: 8px;
+  padding: 2px 8px; font-size: .72rem;
+}
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.gallery-item {
+  border: 1px solid var(--border); border-radius: 12px; background: #fbfdfd;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.gallery-thumb-btn {
+  border: none; padding: 0; background: #e9f1f3; border-radius: 10px; overflow: hidden;
+  height: 160px; cursor: zoom-in; display: block; width: 100%;
+}
+.gallery-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-meta { font-size: .82rem; }
+.gallery-desc {
+  font-size: .78rem; color: var(--text); background: #eef4f5; border-radius: 8px;
+  padding: 5px 8px; margin-top: 5px; white-space: pre-line;
+}
+.gallery-delete { margin-top: auto; }
+.image-dropzone {
+  border: 2px dashed var(--border, #c9d6d9); border-radius: .75rem;
+  padding: 1.4rem 1rem; text-align: center; cursor: pointer;
+  background: rgba(31, 78, 90, .03); transition: border-color .15s ease, background-color .15s ease;
+}
+.image-dropzone:hover, .image-dropzone:focus, .image-dropzone.is-dragover {
+  border-color: #2f7d8c; background: rgba(47, 125, 140, .08); outline: none;
+}
+.image-dropzone-title { font-weight: 600; margin-bottom: .25rem; }
+.preview-card, .existing-photo-card {
+  border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: #fbfdfd; height: 100%;
+}
+.preview-img, .existing-photo-thumb {
+  width: 100%; height: 150px; object-fit: cover; border-radius: 9px; display: block; background: #e9f1f3;
+}
+.existing-photos-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px;
+}
+.person-section-card .badge-soft { white-space: nowrap; }
+
+/* --------------------------------------------------------------- Lightbox */
+.lightbox { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; }
+.lightbox[hidden] { display: none; }
+.lightbox-backdrop { position: absolute; inset: 0; background: rgba(10, 22, 27, .82); }
+.lightbox-body {
+  position: relative; z-index: 1; max-width: min(1100px, 94vw); max-height: 94vh;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px;
+}
+.lightbox-body img {
+  max-width: 100%; max-height: 76vh; object-fit: contain; border-radius: 10px;
+  background: #0d1b20; box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
+}
+.lightbox-caption { color: #fff; text-align: center; max-width: 800px; font-size: .86rem; }
+.lightbox-title { font-weight: 600; }
+.lightbox-desc { color: #d5e4e8; margin-top: 4px; white-space: pre-line; }
+.lightbox-close, .lightbox-nav {
+  position: absolute; border: none; background: rgba(255, 255, 255, .14); color: #fff;
+  border-radius: 50%; width: 40px; height: 40px; font-size: 1.4rem; line-height: 1;
+  cursor: pointer; z-index: 2;
+}
+.lightbox-close { top: 4px; inset-inline-end: 4px; }
+.lightbox-prev { top: 45%; inset-inline-start: 0; }
+.lightbox-next { top: 45%; inset-inline-end: 0; }
+.lightbox-close:hover, .lightbox-nav:hover { background: rgba(255, 255, 255, .28); }
+body.lightbox-open { overflow: hidden; }
+
+@media (max-width: 575.98px) {
+  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .lightbox-nav { width: 34px; height: 34px; }
+  .gallery-cover { height: 160px; }
+}

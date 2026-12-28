@@ -51,9 +51,9 @@ class User(AbstractUser):
         return self.can_access(section_key) and self.is_manager
 
     def accessible_sections(self) -> list[str]:
-        from apps.records.registry import SECTIONS
+        from apps.records.registry import ALL_ACCESS_KEYS
 
         if self.is_manager:
-            return list(SECTIONS.keys())
-        allowed = [key for key in SECTIONS if key in (self.allowed_sections or [])]
+            return list(ALL_ACCESS_KEYS)
+        allowed = [key for key in ALL_ACCESS_KEYS if key in (self.allowed_sections or [])]
         return allowed

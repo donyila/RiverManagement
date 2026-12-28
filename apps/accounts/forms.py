@@ -6,7 +6,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
-from apps.records.registry import SECTION_CHOICES, SECTIONS
+from apps.records.registry import ACCESS_CHOICES, ALL_ACCESS_KEYS
 
 from .models import User
 
@@ -60,7 +60,7 @@ class UserForm(forms.ModelForm):
     allowed_sections = forms.MultipleChoiceField(
         label="بخش‌های مجاز",
         required=False,
-        choices=SECTION_CHOICES,
+        choices=ACCESS_CHOICES,
         widget=forms.CheckboxSelectMultiple,
         help_text="برای کاربر عادی، بخش‌هایی که مجاز به مشاهده و ثبت اطلاعات است را انتخاب کنید.",
     )
@@ -110,7 +110,7 @@ class UserForm(forms.ModelForm):
         if role == User.Role.USER and not sections:
             self.add_error("allowed_sections", "برای کاربر عادی حداقل یک بخش مجاز انتخاب کنید.")
         if role == User.Role.MANAGER:
-            cleaned["allowed_sections"] = list(SECTIONS.keys())
+            cleaned["allowed_sections"] = list(ALL_ACCESS_KEYS)
         return cleaned
 
     def save(self, commit=True):

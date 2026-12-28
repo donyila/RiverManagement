@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}مجموعه تصاویر {{ photoset.person.full_name }} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">مجموعه تصاویر {{ photoset.person.full_name }}</h5>
+    <p class="text-muted small mb-0">{{ photoset.subject }} — {{ photoset.river }}{% if photoset.region %} — {{ photoset.region }}{% endif %}</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'images_list' %}" class="btn btn-sm btn-outline-secondary">بازگشت به گالری</a>
+    <a href="{% url 'images_zip' photoset.pk %}" class="btn btn-sm btn-primary">دریافت تصاویر ZIP</a>
+    {% if can_edit %}<a href="{% url 'images_update' photoset.pk %}" class="btn btn-sm btn-outline-secondary">ویرایش مجموعه</a>{% endif %}
+    {% if can_delete %}<a href="{% url 'images_delete' photoset.pk %}" class="btn btn-sm btn-outline-danger">حذف مجموعه</a>{% endif %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">اطلاعات مجموعه تصاویر</div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-item">
+        <span class="label">نام شخص</span>
+        <span class="value">
+          {% if can_view_person %}<a href="{% url 'persons_detail' photoset.person.pk %}">{{ photoset.person.full_name }}</a>{% else %}{{ photoset.person.full_name }}{% endif %}
+        </span>
+      </div>
+      <div class="detail-item"><span class="label">رودخانه</span><span class="value">{{ photoset.river }}</span></div>
+      <div class="detail-item"><span class="label">منطقه – روستا</span><span class="value">{{ photoset.region }}</span></div>
+      <div class="detail-item"><span class="label">موضوع</span><span class="value">{{ photoset.subject }}</span></div>
+      <div class="detail-item"><span class="label">تاریخ ثبت</span><span class="value num">{{ photoset.persian_date }}</span></div>
+      <div class="detail-item"><span class="label">تعداد تصاویر</span><span class="value num">{{ photos|length|fa }}</span></div>
+      <div class="detail-item"><span class="label">کاربر ثبت‌کننده</span><span class="value">{{ photoset.created_by.display_name|default:"—" }}</span></div>
+      <div class="detail-item"><span class="label">تاریخ و ساعت ایجاد</span><span class="value">{{ photoset.created_at|jalali_dt }}</span></div>
+    </div>
+    <div class="mt-3">
+      <div class="form-label">توضیحات کلی مجموعه</div>
+      <div class="detail-item"><span class="value">{{ photoset.description|default:"—"|linebreaksbr }}</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>تصاویر مجموعه</span>
+    <span class="badge-soft">{{ photos|length|fa }} تصویر</span>
+  </div>
+  <div class="card-body">
+    {% if photos %}
+      <div class="gallery-grid">
+        {% for photo in photos %}
+          <div class="gallery-item">
+            <button type="button" class="gallery-thumb-btn" data-lightbox-item
+                    data-full="{% url 'photo_image' photo.pk %}"
+                    data-thumb="{% url 'photo_thumbnail' photo.pk %}"
+                    data-title="{{ photo.original_name }}"
+                    data-description="{{ photo.description }}">
+              <img src="{% url 'photo_thumbnail' photo.pk %}" alt="{{ photo.original_name }}" loading="lazy" class="gallery-thumb-img">
+            </button>
+            <div class="gallery-meta">
+              <div class="small text-truncate" title="{{ photo.original_name }}">{{ photo.original_name }}</div>
+              <div class="help-inline">{{ photo.size_display }}</div>
+              {% if photo.description %}
+                <div class="gallery-desc">{{ photo.description }}</div>
+              {% endif %}
+            </div>
+            {% if can_edit %}
+              <form method="post" action="{% url 'photo_delete' photo.pk %}" class="gallery-delete" onsubmit="return confirm('این تصویر و توضیحات آن حذف شود؟');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger">حذف تصویر</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">این مجموعه هنوز تصویری ندارد.{% if can_edit %} می‌توانید از «ویرایش مجموعه» تصویر جدید اضافه کنید.{% endif %}</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lightbox-backdrop" data-lightbox-close></div>
+  <div class="lightbox-body" role="dialog" aria-modal="true" aria-label="نمایش تصویر">
+    <button type="button" class="lightbox-close" data-lightbox-close aria-label="بستن">×</button>
+    <button type="button" class="lightbox-nav lightbox-prev" data-lightbox-prev aria-label="تصویر قبلی">›</button>
+    <img id="lightboxImage" src="" alt="">
+    <button type="button" class="lightbox-nav lightbox-next" data-lightbox-next aria-label="تصویر بعدی">‹</button>
+    <div class="lightbox-caption">
+      <div class="lightbox-title" id="lightboxTitle"></div>
+      <div class="lightbox-desc" id="lightboxDescription"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'js/images.js' %}"></script>
+{% endblock %}

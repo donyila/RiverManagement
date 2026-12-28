@@ -263,6 +263,8 @@ class RecordDetailView(SectionAccessMixin, DetailView):
                 "can_edit": self.request.user.can_edit_section(self.section_key),
                 "can_delete": self.request.user.can_delete_section(self.section_key),
                 "detail_fields": self.section["detail_fields"],
+                "record_person": getattr(record, "person", None),
+                "can_view_person": self.request.user.can_access("persons"),
                 "released_area": format_number(getattr(record, "released_area", None), 2)
                 if self.section_key == "release"
                 else None,

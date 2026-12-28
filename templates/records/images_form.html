@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}{% if is_update %}ویرایش مجموعه تصاویر{% else %}ثبت مجموعه تصاویر{% endif %} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">{% if is_update %}ویرایش مجموعه تصاویر{% else %}ثبت مجموعه تصاویر جدید{% endif %}</h5>
+    <p class="text-muted small mb-0">فیلدهای ستاره‌دار الزامی هستند.</p>
+  </div>
+  <a href="{% if is_update and photoset %}{% url 'images_detail' photoset.pk %}{% else %}{% url 'images_list' %}{% endif %}" class="btn btn-sm btn-outline-secondary">بازگشت</a>
+</div>
+
+{% if form.errors %}
+<div class="alert alert-danger">
+  <strong>فرم تکمیل نشده است:</strong> لطفاً خطاهای مشخص‌شده را برطرف کنید.
+  {% if form.non_field_errors %}<div class="mt-1">{{ form.non_field_errors }}</div>{% endif %}
+</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" data-loading="true" id="imagesForm">
+  {% csrf_token %}
+  <div class="card mb-3">
+    <div class="card-header">اطلاعات مجموعه تصاویر</div>
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.person %}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.person_new %}</div>
+        <div class="col-12 col-md-6">
+          {% include "partials/_field.html" with field=form.river %}
+          <div class="other-field">{% include "partials/_field.html" with field=form.river_other %}</div>
+        </div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.region %}</div>
+        <div class="col-12 col-md-6">
+          {% include "partials/_field.html" with field=form.subject %}
+          <div class="other-field">{% include "partials/_field.html" with field=form.subject_other %}</div>
+        </div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.date %}</div>
+        <div class="col-12">{% include "partials/_field.html" with field=form.description %}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if is_update and existing_photos %}
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between">
+      <span>تصاویر موجود</span>
+      <span class="badge-soft">{{ existing_photos|length|fa }} تصویر</span>
+    </div>
+    <div class="card-body">
+      <div class="help-inline mb-2">می‌توانید «توضیحات تصویر» هر تصویر را ویرایش کنید یا با علامت زدن «حذف این تصویر»، آن را از مجموعه حذف کنید.</div>
+      <div class="existing-photos-grid">
+        {% for photo in existing_photos %}
+          <div class="existing-photo-card">
+            <img src="{% url 'photo_thumbnail' photo.pk %}" alt="{{ photo.original_name }}" loading="lazy" class="existing-photo-thumb">
+            <div class="small text-truncate mb-1" title="{{ photo.original_name }}">{{ photo.original_name }}</div>
+            <div class="help-inline mb-1">{{ photo.size_display }}</div>
+            <label class="form-label small mb-1" for="desc_{{ photo.pk }}">توضیحات تصویر</label>
+            <textarea class="form-control form-control-sm mb-2" id="desc_{{ photo.pk }}" name="photo_description_{{ photo.pk }}" rows="2" placeholder="توضیح اختصاصی این تصویر (اختیاری)">{{ photo.description }}</textarea>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="remove_photos" value="{{ photo.pk }}" id="remove_photo_{{ photo.pk }}">
+              <label class="form-check-label small text-danger" for="remove_photo_{{ photo.pk }}">حذف این تصویر</label>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between">
+      <span>{% if is_update %}افزودن تصاویر جدید به مجموعه{% else %}انتخاب تصاویر{% endif %}</span>
+      <span class="help-inline">حداکثر {{ max_images|fa }} تصویر در هر مجموعه — هر تصویر حداکثر {{ max_size_mb|fa }} مگابایت</span>
+    </div>
+    <div class="card-body">
+      <div class="image-dropzone" data-images-zone data-max-mb="{{ max_size_mb }}" data-max-images="{{ max_images }}" data-existing="{% if is_update %}{{ existing_photos|length }}{% else %}0{% endif %}" tabindex="0" role="button">
+        <input type="file" name="images" id="id_images" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple class="d-none">
+        <div class="image-dropzone-title">تصاویر را اینجا رها کنید یا برای انتخاب کلیک کنید</div>
+        <div class="help-inline">فرمت‌های مجاز: {{ allowed_extensions }} — انتخاب چند تصویر هم‌زمان و افزودن تدریجی مجاز است</div>
+      </div>
+      <div class="mt-2 small text-muted" data-images-status></div>
+      <div class="alert alert-danger mt-2" data-images-error hidden></div>
+      <div class="images-preview row g-3 mt-1" data-images-preview></div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-primary px-4" data-images-submit>ذخیره اطلاعات</button>
+    <a href="{% if is_update and photoset %}{% url 'images_detail' photoset.pk %}{% else %}{% url 'images_list' %}{% endif %}" class="btn btn-outline-secondary">انصراف</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'js/images.js' %}"></script>
+{% endblock %}

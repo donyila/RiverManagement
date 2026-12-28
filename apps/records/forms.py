@@ -149,6 +149,9 @@ def choices_with_custom(base_choices, field: str):
 class BaseRecordForm(forms.ModelForm):
     """فرم پایه مشترک: تاریخ شمسی، رودخانه با گزینه سایر و فایل‌های پیوست."""
 
+    # نام فیلد شخص در مدل؛ در فرم‌هایی که شخص ندارند (مثل بازدید) None است
+    PERSON_NAME_FIELD: str | None = None
+
     date = JalaliDateField(label="تاریخ")
     river = forms.ChoiceField(label="رودخانه", choices=RIVER_FORM_CHOICES)
     river_other = forms.CharField(
@@ -208,7 +211,33 @@ class BaseRecordForm(forms.ModelForm):
                 (str(att.pk), att.original_name) for att in instance.attachments.all()
             ]
 
+        self._setup_person_field()
         self._apply_bootstrap()
+
+    def _setup_person_field(self):
+        """افزودن فیلد انتخاب شخص مرکزی به فرم‌های دارای نام شخص."""
+        name_field = self.PERSON_NAME_FIELD
+        if not name_field:
+            return
+        from .models import Person
+
+        person_field = forms.ModelChoiceField(
+            queryset=Person.objects.order_by("full_name"),
+            required=False,
+            label="شخص (انتخاب از فهرست اشخاص)",
+            widget=forms.Select(
+                attrs={"data-person-select": "1", "data-person-target": name_field}
+            ),
+            help_text=(
+                "اگر شخص قبلاً در فهرست اشخاص وجود دارد انتخاب کنید؛ در غیر این صورت "
+                "نام را در فیلد نام وارد کنید تا شخص جدید ساخته و متصل شود."
+            ),
+        )
+        if self.instance and self.instance.pk and getattr(self.instance, "person_id", None):
+            person_field.initial = self.instance.person_id
+        self.fields["person"] = person_field
+        self.fields[name_field].required = False
+        self.order_fields(["person"] + [name for name in self.fields if name != "person"])
 
     def _normalize_numeric_fields(self):
         """تبدیل ارقام فارسی و جداکننده‌ها پیش از اعتبارسنجی فیلدهای عددی."""
@@ -276,6 +305,14 @@ class BaseRecordForm(forms.ModelForm):
                     cleaned[field_name] = custom
             elif value:
                 cleaned[field_name] = normalize_persian_text(value)
+        name_field = self.PERSON_NAME_FIELD
+        if name_field:
+            person = cleaned.get("person")
+            typed_name = (cleaned.get(name_field) or "").strip()
+            if person is not None:
+                cleaned[name_field] = person.full_name
+            elif not typed_name:
+                self.add_error(name_field, "این فیلد الزامی است.")
         return cleaned
 
     def clean_files(self):
@@ -297,6 +334,10 @@ class BaseRecordForm(forms.ModelForm):
             user = getattr(self, "current_user", None)
             record.created_by = user
         record.updated_by = getattr(self, "current_user", None)
+        if self.PERSON_NAME_FIELD:
+            person = self.cleaned_data.get("person")
+            if person is not None:
+                record.person = person
         if commit:
             record.save()
         return record
@@ -327,6 +368,8 @@ class ViolationFieldMixin(forms.Form):
 
 # ------------------------------------------------------------------- اخطاریه‌ها
 class AnnouncementForm(BaseRecordForm):
+    PERSON_NAME_FIELD = "violator_name"
+
     class Meta:
         model = models.Announcement
         fields = [
@@ -397,6 +440,8 @@ class VisitForm(BaseRecordForm):
 
 # -------------------------------------------------------------------- استعلام
 class InquiryForm(BaseRecordForm):
+    PERSON_NAME_FIELD = "applicant_name"
+
     class Meta:
         model = models.Inquiry
         fields = [
@@ -429,6 +474,8 @@ class InquiryForm(BaseRecordForm):
 
 # ----------------------------------------------------------------------- ساماب
 class SamabForm(BaseRecordForm):
+    PERSON_NAME_FIELD = "applicant_name"
+
     class Meta:
         model = models.Samab
         fields = [
@@ -487,6 +534,8 @@ class SamabForm(BaseRecordForm):
 
 # -------------------------------------------------------------- اقدامات قضایی
 class JudicialForm(ViolationFieldMixin, BaseRecordForm):
+    PERSON_NAME_FIELD = "violator_name"
+
     class Meta:
         model = models.Judicial
         fields = [
@@ -573,6 +622,8 @@ class JudicialForm(ViolationFieldMixin, BaseRecordForm):
 
 # -------------------------------------------------------------------- آزادسازی
 class ReleaseForm(ViolationFieldMixin, BaseRecordForm):
+    PERSON_NAME_FIELD = "violator_name"
+
     class Meta:
         model = models.Release
         fields = [

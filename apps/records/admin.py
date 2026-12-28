@@ -1,7 +1,18 @@
 """ثبت مدل‌ها در پنل مدیریت پیشرفته جنگو."""
 from django.contrib import admin
 
-from .models import Announcement, Attachment, Inquiry, Judicial, Release, Samab, Visit
+from .models import (
+    Announcement,
+    Attachment,
+    Inquiry,
+    Judicial,
+    Person,
+    Photo,
+    PhotoSet,
+    Release,
+    Samab,
+    Visit,
+)
 
 
 class AttachmentInline(admin.TabularInline):
@@ -57,3 +68,30 @@ class AttachmentAdmin(admin.ModelAdmin):
     list_display = ("original_name", "content_type", "object_id", "size", "uploaded_by", "uploaded_at")
     search_fields = ("original_name",)
     readonly_fields = ("uploaded_at",)
+
+
+@admin.register(Person)
+class PersonAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "normalized_name", "created_at")
+    search_fields = ("full_name", "normalized_name")
+    readonly_fields = ("normalized_name", "created_at", "updated_at")
+
+
+class PhotoInline(admin.TabularInline):
+    model = Photo
+    extra = 0
+    readonly_fields = ("original_name", "size", "thumbnail", "uploaded_by", "uploaded_at")
+
+
+@admin.register(PhotoSet)
+class PhotoSetAdmin(admin.ModelAdmin):
+    list_display = ("person", "river", "region", "subject", "date")
+    search_fields = ("person__full_name", "river", "region", "subject", "description")
+    list_filter = ("river", "subject")
+    inlines = [PhotoInline]
+
+
+@admin.register(Photo)
+class PhotoAdmin(admin.ModelAdmin):
+    list_display = ("original_name", "photoset", "description", "size", "uploaded_by", "uploaded_at")
+    search_fields = ("original_name", "description", "photoset__person__full_name")

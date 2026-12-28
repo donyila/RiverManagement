@@ -151,6 +151,13 @@ MAX_ATTACHMENT_SIZE_MB = int(os.getenv("MAX_ATTACHMENT_SIZE_MB", "10"))
 MAX_ATTACHMENT_SIZE = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024
 ATTACHMENT_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png"]
 
+# ------------------------------------------------------------- ماژول تصاویر
+MAX_IMAGE_SIZE_MB = int(os.getenv("MAX_IMAGE_SIZE_MB", "5"))
+MAX_IMAGE_SIZE = MAX_IMAGE_SIZE_MB * 1024 * 1024
+MAX_IMAGES_PER_SET = int(os.getenv("MAX_IMAGES_PER_SET", "20"))
+IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp"]
+IMAGE_THUMBNAIL_SIZE = (480, 480)
+
 SESSION_COOKIE_HTTPONLY = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SESSION_COOKIE_AGE = int(os.getenv("SESSION_COOKIE_AGE", "43200"))

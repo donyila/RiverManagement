@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}حذف مجموعه تصاویر | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">حذف مجموعه تصاویر</div>
+  <div class="card-body">
+    <p>آیا از حذف مجموعه تصاویر <strong>{{ photoset }}</strong> مطمئن هستید؟</p>
+    <p class="text-danger small">تمام تصاویر و فایل‌های فیزیکی این مجموعه و توضیحات آن‌ها حذف می‌شوند. این عملیات قابل بازگشت نیست.</p>
+    <form method="post" class="d-flex gap-2">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">بله، حذف شود</button>
+      <a href="{% url 'images_detail' photoset.pk %}" class="btn btn-outline-secondary">انصراف</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

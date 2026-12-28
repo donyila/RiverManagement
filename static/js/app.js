@@ -289,6 +289,24 @@
     });
   }
 
+  /* ------------------------------------------- انتخاب شخص از فهرست مرکزی */
+  function initPersonSelects() {
+    document.querySelectorAll("select[data-person-select]").forEach((select) => {
+      const targetName = select.dataset.personTarget;
+      const target = targetName ? document.querySelector('[name="' + targetName + '"]') : null;
+      if (!target) return;
+      const sync = () => {
+        const option = select.options[select.selectedIndex];
+        if (select.value && option) {
+          target.value = option.textContent.trim();
+          target.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+      select.addEventListener("change", sync);
+      sync();
+    });
+  }
+
   /* ------------------------------- نمایش شرح «سایر» در وضعیت‌های قضایی */
   function initStatusOtherFields() {
     document.querySelectorAll("[data-status-other]").forEach((wrapper) => {
@@ -445,6 +463,7 @@
     initMessages();
     initDatePickers();
     initOtherFields();
+    initPersonSelects();
     initStatusOtherFields();
     initNumericInputs();
     initFileInputs();

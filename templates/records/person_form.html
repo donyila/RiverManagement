@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}{% if is_update %}ویرایش شخص{% else %}ثبت شخص جدید{% endif %} | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">{% if is_update %}ویرایش شخص {{ person.full_name }}{% else %}ثبت شخص جدید{% endif %}</h5>
+    <p class="text-muted small mb-0">نام شخص یکسان‌سازی می‌شود تا از ثبت رکورد تکراری جلوگیری شود.</p>
+  </div>
+  <a href="{% if is_update and person %}{% url 'persons_detail' person.pk %}{% else %}{% url 'persons_list' %}{% endif %}" class="btn btn-sm btn-outline-secondary">بازگشت</a>
+</div>
+
+{% if form.errors %}
+<div class="alert alert-danger">
+  <strong>فرم تکمیل نشده است:</strong> لطفاً خطاهای مشخص‌شده را برطرف کنید.
+  {% if form.non_field_errors %}<div class="mt-1">{{ form.non_field_errors }}</div>{% endif %}
+</div>
+{% endif %}
+
+{% if similar_persons %}
+<div class="alert alert-warning">
+  <strong>شخص مشابه در سامانه وجود دارد:</strong>
+  <ul class="mb-1 mt-1">
+    {% for item in similar_persons %}
+      <li><a href="{% url 'persons_detail' item.pk %}">{{ item.full_name }}</a></li>
+    {% endfor %}
+  </ul>
+  برای جلوگیری از ثبت تکراری، از صفحه همان شخص استفاده کنید یا اگر واقعاً دو شخص متفاوت هستند، گزینه تأیید زیر را علامت بزنید.
+</div>
+{% endif %}
+
+<form method="post" data-loading="true">
+  {% csrf_token %}
+  <div class="card">
+    <div class="card-header">اطلاعات شخص</div>
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.full_name %}</div>
+        <div class="col-12">{% include "partials/_field.html" with field=form.description %}</div>
+        <div class="col-12">
+          <div class="form-check">
+            {{ form.confirm_duplicate }}
+            <label class="form-check-label" for="{{ form.confirm_duplicate.id_for_label }}">{{ form.confirm_duplicate.label }}</label>
+          </div>
+          {% if form.confirm_duplicate.errors %}<div class="invalid-feedback d-block">{{ form.confirm_duplicate.errors }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-primary px-4">ذخیره اطلاعات</button>
+    <a href="{% if is_update and person %}{% url 'persons_detail' person.pk %}{% else %}{% url 'persons_list' %}{% endif %}" class="btn btn-outline-secondary">انصراف</a>
+  </div>
+</form>
+{% endblock %}

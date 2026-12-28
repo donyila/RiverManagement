@@ -13,7 +13,7 @@ from django.core.management import call_command
 from django.db import transaction
 from django.utils import timezone
 
-from apps.records.models import Attachment
+from apps.records.models import Attachment, Person, Photo, PhotoSet
 from apps.records.registry import SECTIONS
 
 from .jalali import jalali_datetime_str
@@ -162,6 +162,11 @@ def restore_backup(zip_path, user=None) -> dict:
                 Attachment.objects.all().delete()
                 for section in SECTIONS.values():
                     section["model"].objects.all().delete()
+                # مدل‌های ماژول تصاویر و اشخاص هم پیش از بازیابی پاک می‌شوند تا
+                # بارگذاری داده‌های پشتیبان بدون تعارض شناسه انجام شود.
+                Photo.objects.all().delete()
+                PhotoSet.objects.all().delete()
+                Person.objects.all().delete()
                 AuditLog.objects.all().delete()
                 call_command("loaddata", str(json_path), verbosity=0)
 

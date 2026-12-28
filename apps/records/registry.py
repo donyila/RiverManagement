@@ -289,6 +289,11 @@ SECTIONS = {
 SECTION_BY_MODEL = {meta["model"]: key for key, meta in SECTIONS.items()}
 SECTION_CHOICES = [(key, meta["title"]) for key, meta in SECTIONS.items()]
 
+# بخش‌های مستقل جدید (ماژول‌های تصاویر و اشخاص) برای سطح دسترسی و منو
+MODULE_CHOICES = [("images", "تصاویر"), ("persons", "اشخاص")]
+ACCESS_CHOICES = SECTION_CHOICES + MODULE_CHOICES
+ALL_ACCESS_KEYS = [key for key, _title in ACCESS_CHOICES]
+
 
 def get_section(key: str) -> dict:
     try:

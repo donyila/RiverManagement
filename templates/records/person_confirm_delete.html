@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load core_extras %}
+{% block title %}حذف شخص | {{ app_short }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">حذف شخص</div>
+  <div class="card-body">
+    <p>آیا از حذف شخص <strong>{{ person.full_name }}</strong> مطمئن هستید؟</p>
+    <div class="alert alert-info small">
+      سوابق اصلی بخش‌ها (اخطاریه‌ها، استعلامات، ساماب، اقدامات قضایی و آزادسازی) و فایل‌های پیوست آن‌ها <strong>حذف نمی‌شوند</strong>
+      و فقط ارتباط آن‌ها با این شخص برداشته می‌شود. اگر این شخص مجموعه تصاویر دارد، ابتدا باید آن‌ها را جابه‌جا یا ادغام کنید.
+    </div>
+    {% if counts.images %}
+      <div class="alert alert-warning small">این شخص {{ counts.images|fa }} مجموعه تصاویر دارد؛ تا زمانی که مجموعه‌ها منتقل نشوند حذف انجام نمی‌شود. می‌توانید از «ادغام با شخص دیگر» استفاده کنید.</div>
+    {% endif %}
+    <form method="post" class="d-flex gap-2">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">بله، شخص حذف شود</button>
+      <a href="{% url 'persons_detail' person.pk %}" class="btn btn-outline-secondary">انصراف</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

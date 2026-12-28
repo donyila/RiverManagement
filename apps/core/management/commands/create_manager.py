@@ -37,7 +37,9 @@ class Command(BaseCommand):
         user.is_staff = True
         user.is_superuser = True
         user.is_active = True
-        user.allowed_sections = list(SECTIONS.keys())
+        from apps.records.registry import ALL_ACCESS_KEYS
+
+        user.allowed_sections = list(ALL_ACCESS_KEYS)
         user.can_edit = True
         user.set_password(password)
         user.save()

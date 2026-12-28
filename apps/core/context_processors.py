@@ -16,8 +16,17 @@ def navigation(request):
                         "url_name": "record_list",
                     }
                 )
+    modules = []
+    if user is not None and user.is_authenticated:
+        for item in (
+            {"key": "images", "title": "تصاویر", "icon": "images", "url_name": "images_list"},
+            {"key": "persons", "title": "اشخاص", "icon": "people", "url_name": "persons_list"},
+        ):
+            if user.can_access(item["key"]):
+                modules.append(item)
     return {
         "nav_sections": sections,
+        "nav_modules": modules,
         "app_name": "سامانه مدیریت اطلاعات رودخانه‌ها و حریم‌بانی",
         "app_short": "حریم‌بانی رودخانه‌ها",
     }

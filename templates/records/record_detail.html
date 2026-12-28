@@ -29,6 +29,14 @@
           </span>
         </div>
       {% endfor %}
+      <div class="detail-item">
+        <span class="label">پرونده شخص</span>
+        <span class="value">
+          {% if record_person %}
+            {% if can_view_person %}<a href="{% url 'persons_detail' record_person.pk %}">{{ record_person.full_name }}</a>{% else %}{{ record_person.full_name }}{% endif %}
+          {% else %}—{% endif %}
+        </span>
+      </div>
     </div>
   </div>
 </div>

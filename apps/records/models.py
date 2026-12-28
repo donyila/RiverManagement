@@ -18,6 +18,8 @@ class SectionRecord(models.Model):
     """فیلدهای مشترک همه بخش‌ها همراه با مشخصات سیستمی."""
 
     SECTION_KEY: str = ""
+    # نام فیلد شخص در مدل‌های دارای شخص (اخطاریه، استعلام، ساماب، قضایی، آزادسازی)
+    person_field: str | None = None
 
     river = models.CharField("رودخانه", max_length=120, db_index=True)
     date = models.DateField("تاریخ", db_index=True)
@@ -53,6 +55,14 @@ class SectionRecord(models.Model):
 
     def __str__(self):
         return f"{self.title_for_record()} - {self.river} - {jalali_str(self.date)}"
+
+    def save(self, *args, **kwargs):
+        """اتصال خودکار رکورد به شخص مرکزی بر اساس نام ثبت‌شده."""
+        if self.person_field:
+            from .persons import link_record_person
+
+            link_record_person(self)
+        super().save(*args, **kwargs)
 
     @property
     def section_key(self) -> str:
@@ -101,6 +111,7 @@ def utm_text(value, digits: int) -> str:
 # --------------------------------------------------------------------- اخطاریه
 class Announcement(SectionRecord):
     SECTION_KEY = "announcement"
+    person_field = "violator_name"
     UTM_X_DIGITS = 6
     UTM_Y_DIGITS = 7
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
@@ -108,6 +119,15 @@ class Announcement(SectionRecord):
     utm_y = models.DecimalField("UTM-Y", max_digits=14, decimal_places=4, null=True, blank=True)
     violation_type = models.CharField("نوع تخلف", max_length=150, db_index=True)
     issuer_name = models.CharField("صادر کننده اخطاریه", max_length=200, blank=True)
+    person = models.ForeignKey(
+        "records.Person",
+        verbose_name="شخص",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=True,
+        related_name="announcements",
+    )
 
     class Meta(SectionRecord.Meta):
         verbose_name = "اخطاریه"
@@ -138,10 +158,20 @@ class Visit(SectionRecord):
 # ------------------------------------------------------------------- استعلام
 class Inquiry(SectionRecord):
     SECTION_KEY = "inquiry"
+    person_field = "applicant_name"
     applicant_name = models.CharField("نام متقاضی", max_length=200, db_index=True)
     reference_authority = models.CharField("مرجع استعلام گیرنده", max_length=255, blank=True)
     samir_registered = models.BooleanField("ثبت سامیر", null=True, blank=True, db_index=True)
     registered_by = models.CharField("کاربر ثبت کننده", max_length=200, blank=True, db_index=True)
+    person = models.ForeignKey(
+        "records.Person",
+        verbose_name="شخص",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=True,
+        related_name="inquiries",
+    )
 
     class Meta(SectionRecord.Meta):
         verbose_name = "استعلام"
@@ -157,6 +187,7 @@ class Inquiry(SectionRecord):
 # ---------------------------------------------------------------------- ساماب
 class Samab(SectionRecord):
     SECTION_KEY = "samab"
+    person_field = "applicant_name"
     applicant_name = models.CharField("نام متقاضی", max_length=200, db_index=True)
     subscription_no = models.BigIntegerField("شماره اشتراک", null=True, blank=True, db_index=True)
     opinion_no = models.CharField("شماره نظریه", max_length=100, blank=True)
@@ -206,6 +237,15 @@ class Samab(SectionRecord):
         validators=AREA_VALIDATORS,
     )
     registered_by = models.CharField("کاربر ثبت کننده", max_length=200, blank=True, db_index=True)
+    person = models.ForeignKey(
+        "records.Person",
+        verbose_name="شخص",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=True,
+        related_name="samabs",
+    )
 
     class Meta(SectionRecord.Meta):
         verbose_name = "ساماب"
@@ -222,11 +262,21 @@ class Samab(SectionRecord):
 # --------------------------------------------------------------- اقدامات قضایی
 class Judicial(SectionRecord):
     SECTION_KEY = "judicial"
+    person_field = "violator_name"
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
     violation_type = models.CharField("نوع تخلف", max_length=150, db_index=True)
     last_status = models.CharField("آخرین وضعیت", max_length=255, blank=True, db_index=True)
     statuses = models.CharField("وضعیت‌های انتخاب‌شده", max_length=500, blank=True)
     other_status = models.CharField("شرح سایر وضعیت‌ها", max_length=255, blank=True)
+    person = models.ForeignKey(
+        "records.Person",
+        verbose_name="شخص",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=True,
+        related_name="judicials",
+    )
 
     class Meta(SectionRecord.Meta):
         verbose_name = "اقدام قضایی"
@@ -251,12 +301,22 @@ class Judicial(SectionRecord):
 # ------------------------------------------------------------------- آزادسازی
 class Release(SectionRecord):
     SECTION_KEY = "release"
+    person_field = "violator_name"
     violator_name = models.CharField("نام متخلف", max_length=200, db_index=True)
     violation_type = models.CharField("نوع تخلف", max_length=150, db_index=True)
     released_area = models.DecimalField(
         "مساحت آزادسازی شده", max_digits=14, decimal_places=2, help_text="هکتار"
     )
     registered_by = models.CharField("کاربر ثبت کننده", max_length=200, blank=True, db_index=True)
+    person = models.ForeignKey(
+        "records.Person",
+        verbose_name="شخص",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=True,
+        related_name="releases",
+    )
 
     class Meta(SectionRecord.Meta):
         verbose_name = "آزادسازی"
@@ -267,6 +327,153 @@ class Release(SectionRecord):
         from apps.core.jalali import format_number
 
         return f"{format_number(self.released_area, 2)} هکتار"
+
+
+# ---------------------------------------------------------------------- اشخاص
+class Person(models.Model):
+    """مدل مرکزی اشخاص برای تجمیع سوابق همه بخش‌های سامانه."""
+
+    full_name = models.CharField("نام کامل شخص", max_length=200, db_index=True)
+    normalized_name = models.CharField("نام یکسان‌سازی‌شده", max_length=200, db_index=True, blank=True)
+    description = models.TextField("توضیحات", blank=True)
+    created_at = models.DateTimeField("تاریخ ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین ویرایش", auto_now=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="کاربر ایجادکننده",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "شخص"
+        verbose_name_plural = "اشخاص"
+        ordering = ["full_name", "id"]
+        indexes = [models.Index(fields=["normalized_name"])]
+
+    def __str__(self):
+        return self.full_name
+
+    def save(self, *args, **kwargs):
+        from .persons import normalize_person_name
+
+        self.normalized_name = normalize_person_name(self.full_name)
+        super().save(*args, **kwargs)
+
+    @property
+    def persian_created_at(self):
+        return jalali_str(self.created_at)
+
+
+# ---------------------------------------------------------------------- تصاویر
+def photo_upload_to(instance, filename):
+    extension = os.path.splitext(filename)[1].lower()
+    return f"images/{date.today():%Y/%m}/{uuid.uuid4().hex}{extension}"
+
+
+def photo_thumbnail_upload_to(instance, filename):
+    extension = os.path.splitext(filename)[1].lower() or ".jpg"
+    return f"images/thumbs/{date.today():%Y/%m}/{uuid.uuid4().hex}{extension}"
+
+
+class PhotoSet(models.Model):
+    """مجموعه تصاویر یک موضوع برای یک شخص و یک رودخانه/منطقه."""
+
+    person = models.ForeignKey(
+        Person,
+        verbose_name="شخص",
+        on_delete=models.PROTECT,
+        related_name="photo_sets",
+    )
+    river = models.CharField("رودخانه", max_length=120, db_index=True)
+    region = models.CharField("منطقه – روستا", max_length=200, db_index=True)
+    subject = models.CharField("موضوع", max_length=150, db_index=True)
+    date = models.DateField("تاریخ ثبت", db_index=True)
+    description = models.TextField("توضیحات کلی", blank=True)
+    created_at = models.DateTimeField("تاریخ و ساعت ایجاد", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین ویرایش", auto_now=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="کاربر ایجادکننده",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="کاربر آخرین ویرایش‌کننده",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "مجموعه تصاویر"
+        verbose_name_plural = "مجموعه‌های تصاویر"
+        ordering = ["-date", "-id"]
+        indexes = [
+            models.Index(fields=["river", "date"]),
+            models.Index(fields=["subject", "date"]),
+            models.Index(fields=["region"]),
+        ]
+
+    def __str__(self):
+        return f"{self.person.full_name} - {self.subject} - {jalali_str(self.date)}"
+
+    @property
+    def persian_date(self) -> str:
+        return jalali_str(self.date)
+
+    @property
+    def photo_count(self) -> int:
+        return self.photos.count()
+
+
+class Photo(models.Model):
+    """یک تصویر متعلق به مجموعه تصاویر همراه توضیحات اختصاصی خود."""
+
+    photoset = models.ForeignKey(
+        PhotoSet,
+        verbose_name="مجموعه تصاویر",
+        on_delete=models.CASCADE,
+        related_name="photos",
+    )
+    file = models.ImageField("فایل تصویر", upload_to=photo_upload_to, max_length=255)
+    thumbnail = models.ImageField("بندانگشتی", upload_to=photo_thumbnail_upload_to, max_length=255, blank=True)
+    original_name = models.CharField("نام اصلی فایل", max_length=255)
+    description = models.TextField("توضیحات تصویر", blank=True)
+    size = models.PositiveBigIntegerField("حجم فایل (بایت)", default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="کاربر بارگذاری‌کننده",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    uploaded_at = models.DateTimeField("تاریخ بارگذاری", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "تصویر"
+        verbose_name_plural = "تصاویر"
+        ordering = ["id"]
+        indexes = [models.Index(fields=["photoset", "id"])]
+
+    def __str__(self):
+        return self.original_name or self.description[:40] or f"تصویر {self.pk}"
+
+    @property
+    def size_display(self) -> str:
+        size = float(self.size or 0)
+        for unit in ["بایت", "کیلوبایت", "مگابایت", "گیگابایت"]:
+            if size < 1024 or unit == "گیگابایت":
+                return f"{size:.0f} {unit}" if unit == "بایت" else f"{size:.1f} {unit}"
+            size /= 1024
+        return f"{size:.1f} گیگابایت"
 
 
 # ---------------------------------------------------------------------- پیوست
