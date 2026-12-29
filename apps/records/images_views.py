@@ -180,7 +180,7 @@ def images_detail(request, pk):
         pk=pk,
     )
     context = {
-        "page_title": f"مجموعه تصاویر {photoset.person.full_name}",
+        "page_title": f"مجموعه تصاویر {photoset.person.full_name if photoset.person else 'بدون شخص'}",
         "active_nav": SECTION_KEY,
         "photoset": photoset,
         "photos": list(photoset.photos.all()),
@@ -229,7 +229,7 @@ def images_create(request):
                     description=f"ثبت مجموعه تصاویر با {len(uploads)} تصویر",
                 )
                 messages.success(request, "مجموعه تصاویر با موفقیت ثبت شد.")
-                if form.linked_existing_person:
+                if form.linked_existing_person and photoset.person:
                     messages.info(
                         request,
                         f"شخص «{photoset.person.full_name}» از قبل در سامانه وجود داشت و به همان شخص متصل شد.",
@@ -306,7 +306,7 @@ def images_update(request, pk):
                     description="ویرایش مجموعه تصاویر",
                 )
                 messages.success(request, "اطلاعات مجموعه تصاویر به‌روزرسانی شد.")
-                if form.linked_existing_person:
+                if form.linked_existing_person and photoset.person:
                     messages.info(
                         request,
                         f"شخص «{photoset.person.full_name}» از قبل در سامانه وجود داشت و به همان شخص متصل شد.",

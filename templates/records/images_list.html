@@ -96,11 +96,14 @@
           <span class="gallery-count">{{ set.photos_total|fa }} تصویر</span>
         </a>
         <div class="card-body">
-          <h6 class="mb-1">{{ set.person.full_name }}</h6>
+          <h6 class="mb-1">{% if set.person %}{{ set.person.full_name }}{% else %}<span class="text-muted">بدون شخص</span>{% endif %}</h6>
           <div class="small text-muted mb-2">
             {{ set.river }}{% if set.region %} — {{ set.region }}{% endif %}
           </div>
           <div class="mb-2"><span class="section-tag">{{ set.subject }}</span></div>
+          {% if set.description %}
+            <p class="gallery-set-desc mb-2" title="{{ set.description }}">{{ set.description }}</p>
+          {% endif %}
           <div class="small text-muted mb-3">تاریخ ثبت: <span class="num">{{ set.persian_date }}</span></div>
           <div class="d-flex flex-wrap gap-1">
             <a href="{% url 'images_detail' set.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>

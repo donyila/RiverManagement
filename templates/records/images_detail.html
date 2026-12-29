@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load core_extras %}
-{% block title %}مجموعه تصاویر {{ photoset.person.full_name }} | {{ app_short }}{% endblock %}
+{% block title %}مجموعه تصاویر {% if photoset.person %}{{ photoset.person.full_name }}{% else %}بدون شخص{% endif %} | {{ app_short }}{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h5 class="mb-1">مجموعه تصاویر {{ photoset.person.full_name }}</h5>
+    <h5 class="mb-1">مجموعه تصاویر {% if photoset.person %}{{ photoset.person.full_name }}{% else %}بدون شخص{% endif %}</h5>
     <p class="text-muted small mb-0">{{ photoset.subject }} — {{ photoset.river }}{% if photoset.region %} — {{ photoset.region }}{% endif %}</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
@@ -23,7 +23,7 @@
       <div class="detail-item">
         <span class="label">نام شخص</span>
         <span class="value">
-          {% if can_view_person %}<a href="{% url 'persons_detail' photoset.person.pk %}">{{ photoset.person.full_name }}</a>{% else %}{{ photoset.person.full_name }}{% endif %}
+          {% if not photoset.person %}<span class="text-muted">—</span>{% elif can_view_person %}<a href="{% url 'persons_detail' photoset.person.pk %}">{{ photoset.person.full_name }}</a>{% else %}{{ photoset.person.full_name }}{% endif %}
         </span>
       </div>
       <div class="detail-item"><span class="label">رودخانه</span><span class="value">{{ photoset.river }}</span></div>

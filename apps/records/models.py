@@ -390,6 +390,8 @@ class PhotoSet(models.Model):
         verbose_name="شخص",
         on_delete=models.PROTECT,
         related_name="photo_sets",
+        null=True,
+        blank=True,
     )
     river = models.CharField("رودخانه", max_length=120, db_index=True)
     region = models.CharField("منطقه – روستا", max_length=200, db_index=True)
@@ -426,7 +428,8 @@ class PhotoSet(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.person.full_name} - {self.subject} - {jalali_str(self.date)}"
+        person_name = self.person.full_name if self.person else "بدون شخص"
+        return f"{person_name} - {self.subject} - {jalali_str(self.date)}"
 
     @property
     def persian_date(self) -> str:

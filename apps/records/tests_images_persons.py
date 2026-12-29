@@ -86,7 +86,9 @@ class BaseModuleTestCase(TestCase):
     def photoset_payload(self, **overrides):
         data = {
             "person": "",
-            "person_new": "علی محمدی",
+            "person_name": "علی محمدی",
+            "person_create": "1",
+            "person_selected": "",
             "river": "کارون",
             "river_other": "",
             "region": "روستای کوت نصار",
@@ -646,7 +648,7 @@ class PersonModuleTests(BaseModuleTestCase):
         fake = SimpleUploadedFile("fake.png", b"not an image", content_type="image/png")
         response = self.client.post(
             reverse("images_create"),
-            self.photoset_payload(person="", person_new="شخص بی‌سابقه", images=[fake]),
+            self.photoset_payload(person="", person_name="شخص بی‌سابقه", person_create="1", images=[fake]),
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Person.objects.filter(full_name="شخص بی‌سابقه").count(), 0)
@@ -656,7 +658,7 @@ class PersonModuleTests(BaseModuleTestCase):
         existing = Person.objects.create(full_name="علی محمدی")
         response = self.client.post(
             reverse("images_create"),
-            self.photoset_payload(person="", person_new="علي محمدي", images=[image_file()]),
+            self.photoset_payload(person="", person_name="علي محمدي", person_create="1", images=[image_file()]),
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Person.objects.count(), 1)
@@ -670,7 +672,10 @@ class PersonModuleTests(BaseModuleTestCase):
         person = Person.objects.create(full_name="شخص انتخابی")
         response = self.client.post(
             reverse("images_create"),
-            self.photoset_payload(person=str(person.pk), person_new="", images=[image_file()]),
+            self.photoset_payload(
+                person=str(person.pk), person_name=person.full_name, person_create="",
+                person_selected="1", images=[image_file()],
+            ),
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(PhotoSet.objects.get().person_id, person.pk)
@@ -831,3 +836,191 @@ class PersonModuleTests(BaseModuleTestCase):
         migration.unlink_existing_persons(apps, None)
         self.assertIsNone(Announcement.objects.get().person_id)
         self.assertEqual(Announcement.objects.get().violator_name, "علی محمدی")
+
+
+class ImagesModuleFixesTests(BaseModuleTestCase):
+    """تست اصلاحات فرم تصاویر (شخص اختیاری) و نمایش توضیحات کلی مجموعه."""
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_create_photoset_without_person(self):
+        response = self.client.post(
+            reverse("images_create"),
+            self.photoset_payload(
+                person="", person_name="", person_create="", person_selected="",
+                images=[image_file()],
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        photoset = PhotoSet.objects.get()
+        self.assertIsNone(photoset.person_id)
+        self.assertEqual(Person.objects.count(), 0)
+        self.assertEqual(self.client.get(reverse("images_detail", args=[photoset.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("images_update", args=[photoset.pk])).status_code, 200)
+        gallery = self.client.get(reverse("images_list"))
+        self.assertContains(gallery, "بدون شخص")
+
+    def test_create_photoset_form_uses_unified_autocomplete(self):
+        response = self.client.get(reverse("images_create"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-person-autocomplete")
+        self.assertContains(response, 'name="person_name"')
+        self.assertContains(response, "js/person_autocomplete.js")
+        self.assertNotContains(response, 'name="person_new"')
+        self.assertNotContains(response, 'name="person" class=')
+
+    def test_create_photoset_selects_existing_person_from_autocomplete(self):
+        person = Person.objects.create(full_name="شخص بدون تکمیل")
+        search = self.client.get(reverse("person_search"), {"q": "شخص بدون"})
+        self.assertEqual(search.status_code, 200)
+        payload = search.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["results"][0]["id"], person.pk)
+        response = self.client.post(
+            reverse("images_create"),
+            self.photoset_payload(
+                person=str(person.pk), person_name=person.full_name,
+                person_create="", person_selected="1", images=[image_file()],
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PhotoSet.objects.get().person_id, person.pk)
+
+    def test_create_photoset_with_new_person(self):
+        response = self.client.post(
+            reverse("images_create"),
+            self.photoset_payload(
+                person="", person_name="شخص جدید تصاویر", person_create="1",
+                person_selected="", images=[image_file()],
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        photoset = PhotoSet.objects.get()
+        new_person = Person.objects.get(full_name="شخص جدید تصاویر")
+        self.assertEqual(photoset.person_id, new_person.pk)
+
+    def test_search_person_without_father_name_and_national_id(self):
+        person = Person.objects.create(full_name="رضا بدون مشخصات")
+        response = self.client.get(reverse("person_search"), {"q": "رضا"})
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual([item["id"] for item in results], [person.pk])
+        self.assertEqual(results[0]["father_name"], "")
+        self.assertEqual(results[0]["national_id_masked"], "")
+
+    def test_edit_photoset_changes_person(self):
+        old_person = Person.objects.create(full_name="شخص قبلی")
+        new_person = Person.objects.create(full_name="شخص جدید")
+        photoset = PhotoSet.objects.create(
+            person=old_person, river="کارون", region="منطقه", subject="ساخت و ساز", date=date(2024, 1, 1)
+        )
+        response = self.client.post(
+            reverse("images_update", args=[photoset.pk]),
+            self.photoset_payload(
+                person=str(new_person.pk), person_name=new_person.full_name,
+                person_create="", person_selected="1",
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        photoset.refresh_from_db()
+        self.assertEqual(photoset.person_id, new_person.pk)
+        self.assertTrue(Person.objects.filter(pk=old_person.pk).exists())
+
+    def test_edit_photoset_clears_person_without_touching_other_records(self):
+        person = Person.objects.create(full_name="شخص دارای سابقه")
+        announcement = Announcement.objects.create(
+            person=person, violator_name="شخص دارای سابقه", date=date(2024, 1, 1),
+            river="کارون", violation_type="ساخت و ساز",
+        )
+        photoset = PhotoSet.objects.create(
+            person=person, river="کارون", region="منطقه", subject="ساخت و ساز", date=date(2024, 1, 1)
+        )
+        response = self.client.post(
+            reverse("images_update", args=[photoset.pk]),
+            self.photoset_payload(
+                person="", person_name="", person_create="", person_selected="",
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        photoset.refresh_from_db()
+        self.assertIsNone(photoset.person_id)
+        self.assertTrue(Person.objects.filter(pk=person.pk).exists())
+        announcement.refresh_from_db()
+        self.assertEqual(announcement.person_id, person.pk)
+        self.assertEqual(announcement.violator_name, "شخص دارای سابقه")
+        self.assertEqual(self.client.get(reverse("images_detail", args=[photoset.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("images_list")).status_code, 200)
+
+    def test_gallery_and_person_detail_show_photoset_description(self):
+        person = Person.objects.create(full_name="علی محمدی")
+        long_text = "تصاویر قبل از آزادسازی " + "وضعیت نهر و بستر رودخانه " * 12
+        photoset = PhotoSet.objects.create(
+            person=person, river="کارون", region="منطقه", subject="ساخت و ساز",
+            date=date(2024, 1, 1), description=long_text,
+        )
+        gallery = self.client.get(reverse("images_list"))
+        self.assertEqual(gallery.status_code, 200)
+        self.assertContains(gallery, "gallery-set-desc")
+        self.assertContains(gallery, "تصاویر قبل از آزادسازی")
+        detail = self.client.get(reverse("persons_detail", args=[person.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "gallery-set-desc")
+        self.assertContains(detail, "تصاویر قبل از آزادسازی")
+        set_detail = self.client.get(reverse("images_detail", args=[photoset.pk]))
+        self.assertContains(set_detail, "تصاویر قبل از آزادسازی")
+
+    def test_empty_description_does_not_render_description_block(self):
+        person = Person.objects.create(full_name="علی محمدی")
+        PhotoSet.objects.create(
+            person=person, river="کارون", region="منطقه", subject="ساخت و ساز",
+            date=date(2024, 1, 1), description="",
+        )
+        gallery = self.client.get(reverse("images_list"))
+        self.assertNotContains(gallery, "gallery-set-desc")
+        detail = self.client.get(reverse("persons_detail", args=[person.pk]))
+        self.assertNotContains(detail, "gallery-set-desc")
+
+    def test_update_description_reflects_in_gallery_and_person_detail(self):
+        person = Person.objects.create(full_name="علی محمدی")
+        photoset = PhotoSet.objects.create(
+            person=person, river="کارون", region="منطقه", subject="ساخت و ساز",
+            date=date(2024, 1, 1), description="توضیح قبلی",
+        )
+        response = self.client.post(
+            reverse("images_update", args=[photoset.pk]),
+            self.photoset_payload(
+                person=str(person.pk), person_name=person.full_name,
+                person_create="", person_selected="1", description="تصاویر بعد از آزادسازی",
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PhotoSet.objects.get(pk=photoset.pk).description, "تصاویر بعد از آزادسازی")
+        gallery = self.client.get(reverse("images_list"))
+        self.assertContains(gallery, "تصاویر بعد از آزادسازی")
+        self.assertNotContains(gallery, "توضیح قبلی")
+        detail = self.client.get(reverse("persons_detail", args=[person.pk]))
+        self.assertContains(detail, "تصاویر بعد از آزادسازی")
+        self.assertNotContains(detail, "توضیح قبلی")
+
+    def test_photo_description_stays_independent_from_photoset_description(self):
+        person = Person.objects.create(full_name="علی محمدی")
+        response = self.client.post(
+            reverse("images_create"),
+            self.photoset_payload(
+                person=str(person.pk), person_name=person.full_name,
+                person_create="", person_selected="1", description="توضیحات کلی مجموعه",
+                images=[image_file()], image_descriptions=["توضیح اختصاصی یک عکس"],
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        photoset = PhotoSet.objects.get()
+        photo = photoset.photos.get()
+        self.assertEqual(photoset.description, "توضیحات کلی مجموعه")
+        self.assertEqual(photo.description, "توضیح اختصاصی یک عکس")
+        gallery = self.client.get(reverse("images_list"))
+        self.assertContains(gallery, "توضیحات کلی مجموعه")
+        self.assertNotContains(gallery, "توضیح اختصاصی یک عکس")
+        detail = self.client.get(reverse("images_detail", args=[photoset.pk]))
+        self.assertContains(detail, "توضیحات کلی مجموعه")
+        self.assertContains(detail, "توضیح اختصاصی یک عکس")

@@ -24,8 +24,8 @@
     <div class="card-header">اطلاعات مجموعه تصاویر</div>
     <div class="card-body">
       <div class="row g-2">
-        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.person %}</div>
-        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.person_new %}</div>
+        <div class="d-none">{{ form.person }}{{ form.person_create }}{{ form.person_selected }}</div>
+        <div class="col-12 col-md-6">{% include "partials/_field.html" with field=form.person_name %}</div>
         <div class="col-12 col-md-6">
           {% include "partials/_field.html" with field=form.river %}
           <div class="other-field">{% include "partials/_field.html" with field=form.river_other %}</div>
@@ -94,5 +94,6 @@
 
 {% block extra_js %}
 {% load static %}
+<script src="{% static 'js/person_autocomplete.js' %}"></script>
 <script src="{% static 'js/images.js' %}"></script>
 {% endblock %}

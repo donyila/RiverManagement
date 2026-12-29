@@ -378,6 +378,12 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--brand-dark); }
   font-size: .78rem; color: var(--text); background: #eef4f5; border-radius: 8px;
   padding: 5px 8px; margin-top: 5px; white-space: pre-line;
 }
+.gallery-set-desc {
+  font-size: .8rem; color: var(--text); background: #eef4f5; border-radius: 8px;
+  padding: 6px 9px; line-height: 1.7; margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; white-space: pre-line;
+}
 .gallery-delete { margin-top: auto; }
 .image-dropzone {
   border: 2px dashed var(--border, #c9d6d9); border-radius: .75rem;

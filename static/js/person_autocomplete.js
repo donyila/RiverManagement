@@ -272,6 +272,11 @@
       }
       // تایپ مجدد پس از تأیید ثبت شخص جدید، آن تصمیم را باطل می‌کند
       if (state.createArmed && currentNorm !== (state.armedName || currentNorm)) resetCreate();
+      if (!query) {
+        // خالی کردن فیلد نام شخص یعنی حذف ارتباط با شخص
+        setHiddenPerson(null);
+        resetCreate();
+      }
       if (normalized.length < MIN_LENGTH) {
         state.seq += 1;
         if (state.controller) state.controller.abort();

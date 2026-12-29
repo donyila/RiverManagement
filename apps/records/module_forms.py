@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from django import forms
+from django.db import transaction
+from django.urls import reverse
 
 from apps.core.constants import (
     IMAGE_SUBJECT_FORM_CHOICES,
@@ -135,18 +137,37 @@ class PersonMergeForm(forms.Form):
 
 
 class PhotoSetForm(forms.ModelForm):
-    """اطلاعات یک مجموعه تصاویر: شخص، رودخانه، منطقه، موضوع، تاریخ و توضیح کلی."""
+    """اطلاعات یک مجموعه تصاویر: شخص اختیاری، رودخانه، منطقه، موضوع، تاریخ و توضیح کلی."""
 
     person = forms.ModelChoiceField(
         queryset=models.Person.objects.none(),
         required=False,
-        label="نام شخص (از فهرست اشخاص)",
+        label="شناسه شخص",
+        widget=forms.HiddenInput(attrs={"data-person-id": "1"}),
     )
-    person_new = forms.CharField(
-        label="یا ثبت نام شخص جدید",
+    person_create = forms.BooleanField(
+        required=False, widget=forms.HiddenInput(attrs={"data-person-create": "1"})
+    )
+    person_selected = forms.BooleanField(
+        required=False, widget=forms.HiddenInput(attrs={"data-person-selected": "1"})
+    )
+    person_name = forms.CharField(
+        label="نام شخص",
         required=False,
         max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "نام شخص جدید را وارد کنید"}),
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "off",
+                "data-person-autocomplete": "1",
+                "data-person-hidden": "id_person",
+                "data-person-create-input": "id_person_create",
+                "data-person-selected-input": "id_person_selected",
+                "aria-autocomplete": "list",
+                "aria-expanded": "false",
+                "role": "combobox",
+                "placeholder": "نام شخص (اختیاری) — حداقل ۳ حرف برای جست‌وجو",
+            }
+        ),
     )
     river = forms.ChoiceField(label="رودخانه", choices=RIVER_FORM_CHOICES)
     river_other = forms.CharField(
@@ -185,12 +206,21 @@ class PhotoSetForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["person"].queryset = models.Person.objects.order_by("full_name")
+        self.fields["person_name"].widget.attrs["data-person-search-url"] = reverse("person_search")
         self.fields["river"].choices = self._river_choices()
+        self._resolved_person = None
+        self._new_person_name = ""
+        self.linked_existing_person = False
         instance = self.instance
         if instance and instance.pk:
             if instance.date:
                 self.initial["date"] = to_jalali(instance.date).strftime("%Y/%m/%d")
-            self.initial["person"] = instance.person_id
+            if instance.person_id:
+                self.initial["person"] = instance.person_id
+                self.initial["person_name"] = instance.person.full_name
+                attrs = self.fields["person_name"].widget.attrs
+                attrs["data-person-initial-name"] = instance.person.full_name
+                attrs["data-person-initial-id"] = str(instance.person_id)
             river = (instance.river or "").strip()
             if river and river not in [value for value, _ in RIVER_CHOICES]:
                 self.initial["river"] = OTHER_VALUE
@@ -212,6 +242,8 @@ class PhotoSetForm(forms.ModelForm):
     def _apply_bootstrap(self):
         for field in self.fields.values():
             widget = field.widget
+            if isinstance(widget, forms.HiddenInput):
+                continue
             if isinstance(widget, forms.CheckboxInput):
                 widget.attrs["class"] = "form-check-input"
                 continue
@@ -242,29 +274,72 @@ class PhotoSetForm(forms.ModelForm):
             elif value:
                 cleaned[field_name] = normalize_persian_text(value)
 
+        self._resolve_person_choice(cleaned)
+        return cleaned
+
+    def _resolve_person_choice(self, cleaned):
+        """تعیین شخص اختیاری مجموعه تصاویر مطابق سازوکار یکپارچه فرم‌های دیگر."""
+        from .persons import find_person_by_name
+
         person = cleaned.get("person")
-        new_name = normalize_persian_text(cleaned.get("person_new") or "")
-        if not person and not new_name:
-            self.add_error("person_new", "نام شخص را از فهرست انتخاب کنید یا نام شخص جدید را وارد کنید.")
+        # متن نمایشی نام دست‌نخورده می‌ماند؛ یکسان‌سازی فقط برای مقایسه و اتصال است
+        typed_name = (cleaned.get("person_name") or "").strip()
+        create_new = bool(cleaned.get("person_create"))
+        selected = bool(cleaned.get("person_selected"))
+        instance = self.instance
+        is_edit = bool(instance and instance.pk)
+        instance_person = instance.person if (is_edit and instance.person_id) else None
+        self._resolved_person = None
         self._new_person_name = ""
         self.linked_existing_person = False
-        if not person and new_name:
-            # در اعتبارسنجی هیچ شخصی ساخته نمی‌شود؛ فقط وجود شخص مشابه بررسی می‌شود
-            self.linked_existing_person = find_similar_persons(new_name) != []
-            self._new_person_name = new_name
-        return cleaned
+
+        if selected and person is not None:
+            cleaned["person_name"] = person.full_name
+            self._resolved_person = person
+            return
+
+        if create_new and typed_name:
+            existing = find_person_by_name(typed_name)
+            if existing is not None:
+                self._resolved_person = existing
+                self.linked_existing_person = True
+            else:
+                self._new_person_name = typed_name
+            cleaned["person_name"] = typed_name
+            return
+
+        if person is not None:
+            self._resolved_person = person
+            if not typed_name or not is_edit:
+                cleaned["person_name"] = person.full_name
+            else:
+                cleaned["person_name"] = typed_name
+            return
+
+        if not typed_name:
+            # نام شخص اختیاری است؛ خالی‌بودن آن یعنی بدون ارتباط با شخص
+            return
+
+        cleaned["person_name"] = typed_name
+        exact = find_person_by_name(typed_name)
+        if exact is not None:
+            self._resolved_person = exact
+        elif instance_person is not None:
+            self._resolved_person = instance_person
 
     def save(self, commit=True):
         photoset = super().save(commit=False)
-        person = self.cleaned_data.get("person")
-        if person is None and getattr(self, "_new_person_name", ""):
-            person = resolve_person(self._new_person_name)
-        if person is not None:
-            photoset.person = person
+        if self._new_person_name:
+            photoset.person = None
+        else:
+            photoset.person = self._resolved_person
         user = getattr(self, "current_user", None)
         if not photoset.pk:
             photoset.created_by = user
         photoset.updated_by = user
         if commit:
-            photoset.save()
+            with transaction.atomic():
+                if self._new_person_name:
+                    photoset.person = resolve_person(self._new_person_name)
+                photoset.save()
         return photoset
