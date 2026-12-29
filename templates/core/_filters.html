@@ -15,6 +15,16 @@
   {% include "partials/_field.html" with field=form.last_status %}
   {% include "partials/_field.html" with field=form.samir %}
   {% include "partials/_field.html" with field=form.subscription_no %}
+  {% if show_module_filters %}
+    {{ form.person }}
+    {% include "partials/_field.html" with field=form.person_name %}
+    {% include "partials/_field.html" with field=form.father_name %}
+    {% include "partials/_field.html" with field=form.national_id %}
+    {% include "partials/_field.html" with field=form.subject %}
+    {% include "partials/_field.html" with field=form.description %}
+    {% include "partials/_field.html" with field=form.photo_description %}
+    {% include "partials/_field.html" with field=form.has_records %}
+  {% endif %}
 </div>
 <div class="d-flex flex-wrap gap-2 mt-2">
   <button type="submit" class="btn btn-primary px-4">اعمال فیلترها</button>

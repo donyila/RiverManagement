@@ -53,6 +53,27 @@ class FilterForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr"}),
     )
+    # فیلترهای جستجوی ماژول‌های اشخاص و تصاویر
+    person = forms.CharField(label="شخص انتخاب‌شده", required=False, widget=forms.HiddenInput())
+    person_name = forms.CharField(
+        label="نام شخص",
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "جست‌وجوی نام شخص…", "autocomplete": "off"}),
+    )
+    father_name = forms.CharField(label="نام پدر", required=False)
+    national_id = forms.CharField(
+        label="کد ملی",
+        required=False,
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr"}),
+    )
+    subject = forms.CharField(label="موضوع تصاویر", required=False)
+    description = forms.CharField(label="عبارت در توضیحات کلی مجموعه", required=False)
+    photo_description = forms.CharField(label="عبارت در توضیحات اختصاصی تصاویر", required=False)
+    has_records = forms.ChoiceField(
+        label="وضعیت سوابق شخص",
+        required=False,
+        choices=[("", "همه"), ("yes", "دارای سابقه"), ("no", "بدون سابقه")],
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -67,6 +88,17 @@ class FilterForm(forms.Form):
         self.fields["violation_type"].choices = [("", "همه انواع تخلف")] + [(v, v) for v in violations]
         self.fields["year"].choices = [("", "همه سال‌ها")] + [(str(y), label) for y, label in jalali_choices()]
         self.fields["section"].required = False
+        from django.urls import reverse
+
+        self.fields["person"].widget.attrs["id"] = "id_person"
+        self.fields["person_name"].widget.attrs.update(
+            {
+                "data-person-autocomplete": "1",
+                "data-person-search-url": reverse("person_search"),
+                "data-person-hidden": "id_person",
+                "data-person-no-create": "1",
+            }
+        )
         _bootstrap(self)
 
     def clean_year(self):

@@ -26,6 +26,7 @@ urlpatterns = [
     path("persons/<int:pk>/", persons_views.persons_detail, name="persons_detail"),
     path("persons/<int:pk>/edit/", persons_views.person_update, name="person_update"),
     path("persons/<int:pk>/delete/", persons_views.person_delete, name="person_delete"),
+    path("persons/<int:pk>/export/full/", persons_views.person_export_full, name="person_export_full"),
     path("persons/<int:pk>/export/<str:section>/", persons_views.person_export, name="person_export"),
     path("persons/<int:pk>/<str:section>/", persons_views.person_section, name="person_section"),
 

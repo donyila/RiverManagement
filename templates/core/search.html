@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load core_extras %}
+{% load core_extras static %}
 {% block title %}جستجوی پیشرفته | {{ app_short }}{% endblock %}
 
 {% block content %}
@@ -50,14 +50,45 @@
             <tr>
               <td class="num">{{ item.object|attr:"row_number"|fa }}</td>
               <td><span class="section-tag">{{ item.section.title }}</span></td>
-              <td>{{ item.object }}</td>
-              <td class="num">{{ item.object.date|jalali }}</td>
-              <td>{{ item.object.river|display }}</td>
-              <td>{{ item.object.region|display }}</td>
-              <td>{{ item.object.archive_no|display }}</td>
-              <td class="text-center no-print">
-                <a href="{% url 'record_detail' item.section.key item.object.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>
-              </td>
+              {% if item.kind == "person" %}
+                <td>
+                  <div class="fw-semibold">{{ item.object.full_name }}</div>
+                  <div class="small text-muted">
+                    {% if item.object.father_name %}نام پدر: {{ item.object.father_name }}{% endif %}
+                    {% if item.object.national_id %}{% if item.object.father_name %} — {% endif %}کد ملی: <span class="num">{{ item.object.national_id|fa }}</span>{% endif %}
+                  </div>
+                </td>
+                <td class="num">{{ item.object.created_at|jalali }}</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td class="text-center no-print">
+                  <a href="{% url 'persons_detail' item.object.pk %}" class="btn btn-sm btn-outline-primary">مشاهده پرونده</a>
+                </td>
+              {% elif item.kind == "images" %}
+                <td>
+                  <div class="fw-semibold">{{ item.object.subject }}{% if item.object.person %} — {{ item.object.person.full_name }}{% endif %}</div>
+                  {% if item.object.description %}
+                    <div class="small text-muted gallery-set-desc" title="{{ item.object.description }}">{{ item.object.description }}</div>
+                  {% endif %}
+                </td>
+                <td class="num">{{ item.object.date|jalali }}</td>
+                <td>{{ item.object.river|display }}</td>
+                <td>{{ item.object.region|display }}</td>
+                <td>—</td>
+                <td class="text-center no-print">
+                  <a href="{% url 'images_detail' item.object.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>
+                </td>
+              {% else %}
+                <td>{{ item.object }}</td>
+                <td class="num">{{ item.object.date|jalali }}</td>
+                <td>{{ item.object.river|display }}</td>
+                <td>{{ item.object.region|display }}</td>
+                <td>{{ item.object.archive_no|display }}</td>
+                <td class="text-center no-print">
+                  <a href="{% url 'record_detail' item.section.key item.object.pk %}" class="btn btn-sm btn-outline-primary">مشاهده</a>
+                </td>
+              {% endif %}
             </tr>
           {% empty %}
             <tr><td colspan="8"><div class="empty-state">رکوردی مطابق فیلترهای انتخاب‌شده یافت نشد.</div></td></tr>
@@ -71,6 +102,11 @@
   <div class="alert alert-info">
     برای شروع، بخش اطلاعاتی یا یکی از فیلترها را انتخاب و دکمه «اعمال فیلترها» را بزنید.
     جستجو با بخشی از عبارت (مثلاً بخشی از نام متخلف) نیز انجام می‌شود.
+    برای جستجوی اشخاص و مجموعه‌های تصاویر هم بخش «اشخاص» یا «تصاویر» را انتخاب کنید یا از فیلد نام شخص استفاده کنید.
   </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/person_autocomplete.js' %}"></script>
 {% endblock %}

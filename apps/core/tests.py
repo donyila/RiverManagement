@@ -99,9 +99,16 @@ class SearchTests(CoreTestBase):
     def test_search_across_all_sections(self):
         response = self.client.get(reverse("search"), {"q": "متخلف"})
         self.assertEqual(response.status_code, 200)
-        sections = {item["section"]["key"] for item in response.context["results"]}
-        self.assertEqual(sections, {"announcement", "release", "judicial"})
-        self.assertEqual(len(response.context["results"]), 4)
+        record_sections = {
+            item["section"]["key"] for item in response.context["results"] if item.get("kind") == "record"
+        }
+        self.assertEqual(record_sections, {"announcement", "release", "judicial"})
+        person_results = [item for item in response.context["results"] if item.get("kind") == "person"]
+        self.assertEqual(response.context["counts"]["announcement"], 2)
+        self.assertEqual(response.context["counts"]["release"], 1)
+        self.assertEqual(response.context["counts"]["judicial"], 1)
+        self.assertEqual(len(person_results), 4)
+        self.assertEqual(len(response.context["results"]), 8)
 
     def test_combined_filters_year_and_river(self):
         response = self.client.get(reverse("search"), {"section": "all", "river": "کارون", "year": "1403"})
@@ -130,7 +137,11 @@ class SearchTests(CoreTestBase):
             violation_type="ساخت و ساز",
         )
         response = self.client.get(reverse("search"), {"q": "حسین کاظمی"})
-        self.assertEqual(len(response.context["results"]), 1)
+        records = [item for item in response.context["results"] if item.get("kind") == "record"]
+        persons = [item for item in response.context["results"] if item.get("kind") == "person"]
+        self.assertEqual(len(records), 1)
+        self.assertEqual(len(persons), 1)
+        self.assertEqual(persons[0]["object"].full_name, "حسین کاظمی")
 
     def test_date_range_filter(self):
         response = self.client.get(

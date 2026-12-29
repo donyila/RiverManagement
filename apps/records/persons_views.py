@@ -18,6 +18,7 @@ from apps.core.models import AuditLog, log_action
 from . import images as image_service
 from . import persons as person_service
 from .exports import build_section_workbook
+from .person_archive import EmptyPersonArchive, build_person_archive_response
 from .models import Person, Photo, PhotoSet
 from .module_forms import PersonForm, PersonMergeForm
 from .registry import SECTIONS, get_section
@@ -190,6 +191,7 @@ def persons_detail(request, pk):
         accessible_total += len(photo_sets)
     context = {
         "page_title": f"پرونده شخص: {person.full_name}",
+        "full_export_url": reverse("person_export_full", args=[person.pk]),
         "active_nav": SECTION_KEY,
         "person": person,
         "counts": counts,
@@ -250,6 +252,28 @@ def person_section(request, pk, section):
         "export_url": reverse("person_export", args=[person.pk, section]),
     }
     return render(request, "records/person_section.html", context)
+
+
+@login_required
+def person_export_full(request, pk):
+    """خروجی جامع و ساختاریافته همه سوابق، پیوست‌ها و تصاویر شخص به‌صورت ZIP."""
+    denied = _require_access(request)
+    if denied:
+        return denied
+    person = get_object_or_404(Person, pk=pk)
+    try:
+        response = build_person_archive_response(person, request.user)
+    except EmptyPersonArchive:
+        messages.error(request, "این شخص در بخش‌های مجاز شما هیچ سابقه یا فایلی برای خروجی ندارد.")
+        return redirect("persons_detail", pk=person.pk)
+    log_action(
+        request,
+        AuditLog.Action.EXPORT,
+        section=SECTION_KEY,
+        obj=person,
+        description="خروجی کامل پرونده شخص (ZIP)",
+    )
+    return response
 
 
 @login_required

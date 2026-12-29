@@ -749,12 +749,15 @@ class SearchExcelAuditTests(AuditBase):
             violator_name="نیمه‌کاره", date=date(2024, 1, 1), river="کارون",
             utm_x=1, utm_y=2, violation_type="ساخت و ساز",
         )
-        self.assertEqual(len(self.results(q="حسین کاظمی")), 1)  # ی/ک فارسی در ورودی، عربی در داده
-        self.assertEqual(len(self.results(q="نيمه کاره")), 1)  # نیم‌فاصله و ی عربی
-        self.assertEqual(len(self.results(q="نیمه کاره")), 1)
-        self.assertEqual(len(self.results(q="نیمهکاره")), 0)
-        self.assertEqual(len(self.results(q="علي")), 1)
-        self.assertEqual(len(self.results(q="كشت")), 1)
+        def records(**params):
+            return [item for item in self.results(**params) if item.get("kind") == "record"]
+
+        self.assertEqual(len(records(q="حسین کاظمی")), 1)  # ی/ک فارسی در ورودی، عربی در داده
+        self.assertEqual(len(records(q="نيمه کاره")), 1)  # نیم‌فاصله و ی عربی
+        self.assertEqual(len(records(q="نیمه کاره")), 1)
+        self.assertEqual(len(records(q="نیمهکاره")), 0)
+        self.assertEqual(len(records(q="علي")), 1)
+        self.assertEqual(len(records(q="كشت")), 1)
 
     def test_section_scoped_search(self):
         results = self.results(section="judicial", q="متخلف")

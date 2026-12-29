@@ -102,16 +102,21 @@ def stats_page(request):
 @login_required
 def search_page(request):
     form = ReportForm(request.GET or None)
+    form.fields["section"].choices = (
+        [("all", "همه بخش‌ها")] + list(SECTION_CHOICES) + [("persons", "اشخاص"), ("images", "تصاویر")]
+    )
     filters = parse_filters(request.GET)
     results: list[dict] = []
     counts: dict[str, int] = {}
-    searched = has_filters(filters) or request.GET.get("section")
+    searched = bool(has_filters(filters) or request.GET.get("section"))
     if searched:
         results, counts = search_records(request.user, filters)
     paginator = Paginator(results, settings.DEFAULT_PAGE_SIZE)
     page = paginator.get_page(request.GET.get("page"))
     for index, item in enumerate(page.object_list):
         item["object"]._row_number = page.start_index() + index
+    section_map = {key: meta["title"] for key, meta in SECTIONS.items()}
+    section_map.update({"persons": "اشخاص", "images": "تصاویر"})
     context = {
         "page_title": "جستجوی پیشرفته",
         "active_nav": "search",
@@ -122,7 +127,8 @@ def search_page(request):
         "total": len(results),
         "filters": filters,
         "searched": searched,
-        "section_map": {key: meta["title"] for key, meta in SECTIONS.items()},
+        "show_module_filters": True,
+        "section_map": section_map,
         "query_string": request.GET.urlencode(),
     }
     return render(request, "core/search.html", context)

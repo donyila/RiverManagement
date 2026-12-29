@@ -32,7 +32,51 @@ FILTER_KEYS = [
     "last_status",
     "samir",
     "subscription_no",
+    # فیلترهای ماژول‌های اشخاص و تصاویر
+    "person",
+    "person_name",
+    "father_name",
+    "national_id",
+    "subject",
+    "description",
+    "photo_description",
+    "has_records",
 ]
+
+# بخش‌های جستجوی مستقل (خارج از SECTIONS) که فقط در جستجو استفاده می‌شوند
+PERSON_SEARCH_SECTION = {"key": "persons", "title": "اشخاص", "singular": "شخص"}
+IMAGES_SEARCH_SECTION = {"key": "images", "title": "تصاویر", "singular": "مجموعه تصاویر"}
+MODULE_SEARCH_SECTIONS = {
+    "persons": PERSON_SEARCH_SECTION,
+    "images": IMAGES_SEARCH_SECTION,
+}
+
+# فیلترهایی که بخش‌های سوابق (SECTIONS) از آن‌ها پشتیبانی نمی‌کنند
+RECORD_EXTRA_UNSUPPORTED = (
+    "person",
+    "person_name",
+    "father_name",
+    "national_id",
+    "subject",
+    "description",
+    "photo_description",
+    "has_records",
+)
+PERSON_SUPPORTED_KEYS = {"q", "person_name", "father_name", "national_id", "has_records", "creator"}
+IMAGE_SUPPORTED_KEYS = {
+    "q",
+    "person",
+    "person_name",
+    "river",
+    "region",
+    "subject",
+    "year",
+    "date_from",
+    "date_to",
+    "description",
+    "photo_description",
+    "creator",
+}
 
 
 def persian_regex(term: str) -> str:
@@ -90,6 +134,8 @@ def has_filters(filters: dict) -> bool:
 
 def section_supports(section: dict, filters: dict) -> bool:
     """آیا بخش، فیلدهای فیلترهای اختصاصی انتخاب‌شده را دارد؟"""
+    if any(filters.get(key) for key in RECORD_EXTRA_UNSUPPORTED):
+        return False
     checks = {
         "violator": "violator",
         "applicant": "applicant",
@@ -178,8 +224,117 @@ def candidate_sections(user, filters: dict) -> list[dict]:
     return sections
 
 
+def _active_filter_keys(filters: dict) -> set[str]:
+    return {
+        key
+        for key, value in filters.items()
+        if value and key != "section" and not key.endswith("_raw")
+    }
+
+
+def candidate_person_search(user, filters: dict) -> bool:
+    """آیا جستجوی اشخاص با دسترسی و فیلترهای انتخاب‌شده فعال است؟"""
+    if not user.can_access("persons"):
+        return False
+    selected = filters.get("section")
+    if selected and selected not in {"all", "persons"}:
+        return False
+    return _active_filter_keys(filters) <= PERSON_SUPPORTED_KEYS
+
+
+def candidate_images_search(user, filters: dict) -> bool:
+    """آیا جستجوی مجموعه تصاویر با دسترسی و فیلترهای انتخاب‌شده فعال است؟"""
+    if not user.can_access("images"):
+        return False
+    selected = filters.get("section")
+    if selected and selected not in {"all", "images"}:
+        return False
+    return _active_filter_keys(filters) <= IMAGE_SUPPORTED_KEYS
+
+
+def apply_person_filters(queryset, filters: dict):
+    """اعمال فیلترهای جستجوی اشخاص روی مدل Person."""
+    from .persons import person_queryset_with_counts
+
+    has_records = filters.get("has_records")
+    if has_records in {"yes", "no"}:
+        queryset = person_queryset_with_counts()
+        queryset = queryset.filter(total_records__gt=0) if has_records == "yes" else queryset.filter(total_records=0)
+
+    q_value = filters.get("q")
+    if q_value:
+        queryset = queryset.filter(
+            text_filter(["full_name", "father_name"], q_value) | text_filter(["national_id"], q_value)
+        )
+    if filters.get("person_name"):
+        queryset = queryset.filter(text_filter(["full_name"], filters["person_name"]))
+    if filters.get("father_name"):
+        queryset = queryset.filter(text_filter(["father_name"], filters["father_name"]))
+    if filters.get("national_id"):
+        queryset = queryset.filter(text_filter(["national_id"], filters["national_id"]))
+    if filters.get("creator"):
+        queryset = queryset.filter(
+            text_filter(["created_by__full_name", "created_by__username"], filters["creator"])
+        )
+    return queryset
+
+
+def apply_image_filters(queryset, filters: dict):
+    """اعمال فیلترهای جستجوی مجموعه تصاویر روی مدل PhotoSet."""
+    uses_photo_join = False
+    q_value = filters.get("q")
+    if q_value:
+        queryset = queryset.filter(
+            text_filter(["person__full_name", "river", "region", "subject", "description"], q_value)
+            | text_filter(["photos__description"], q_value)
+        )
+        uses_photo_join = True
+    if filters.get("photo_description"):
+        queryset = queryset.filter(text_filter(["photos__description"], filters["photo_description"]))
+        uses_photo_join = True
+    if filters.get("person"):
+        try:
+            queryset = queryset.filter(person_id=int(filters["person"]))
+        except (TypeError, ValueError):
+            queryset = queryset.none()
+    if filters.get("person_name"):
+        queryset = queryset.filter(text_filter(["person__full_name"], filters["person_name"]))
+    if filters.get("river"):
+        queryset = queryset.filter(river__iexact=normalize_persian_text(filters["river"]))
+    if filters.get("region"):
+        queryset = queryset.filter(text_filter(["region"], filters["region"]))
+    if filters.get("subject"):
+        queryset = queryset.filter(text_filter(["subject"], filters["subject"]))
+    if filters.get("description"):
+        queryset = queryset.filter(text_filter(["description"], filters["description"]))
+    if filters.get("creator"):
+        queryset = queryset.filter(
+            text_filter(["created_by__full_name", "created_by__username"], filters["creator"])
+        )
+    if filters.get("year"):
+        try:
+            start, end = jalali_year_bounds(int(filters["year"]))
+            queryset = queryset.filter(date__gte=start, date__lt=end)
+        except (TypeError, ValueError):
+            queryset = queryset.none()
+    if filters.get("date_from"):
+        queryset = queryset.filter(date__gte=filters["date_from"])
+    if filters.get("date_to"):
+        queryset = queryset.filter(date__lte=filters["date_to"])
+    if uses_photo_join:
+        queryset = queryset.distinct()
+    return queryset
+
+
+def _result_sort_key(item: dict):
+    obj = item["object"]
+    if item.get("kind") == "person":
+        return (obj.created_at.date(), obj.pk)
+    return (obj.date, obj.pk)
+
+
 def search_records(user, filters: dict) -> tuple[list[dict], dict]:
-    """جستجو در یک یا چند بخش؛ خروجی فهرست نتایج و آمار هر بخش."""
+    """جستجو در بخش‌ها، اشخاص و تصاویر؛ خروجی فهرست نتایج و آمار هر بخش."""
     results: list[dict] = []
     counts: dict[str, int] = {}
     for section in candidate_sections(user, filters):
@@ -187,8 +342,22 @@ def search_records(user, filters: dict) -> tuple[list[dict], dict]:
         count = queryset.count()
         counts[section["key"]] = count
         for obj in queryset.select_related("created_by", "updated_by")[:500]:
-            results.append({"section": section, "object": obj})
-    results.sort(key=lambda item: (item["object"].date, item["object"].pk), reverse=True)
+            results.append({"section": section, "object": obj, "kind": "record"})
+    if candidate_person_search(user, filters):
+        from .models import Person
+
+        queryset = apply_person_filters(Person.objects.all(), filters).order_by("full_name", "id")
+        counts["persons"] = queryset.count()
+        for person in queryset.select_related("created_by")[:500]:
+            results.append({"section": PERSON_SEARCH_SECTION, "object": person, "kind": "person"})
+    if candidate_images_search(user, filters):
+        from .models import PhotoSet
+
+        queryset = apply_image_filters(PhotoSet.objects.all(), filters).order_by("-date", "-id")
+        counts["images"] = queryset.count()
+        for photoset in queryset.select_related("person", "created_by")[:500]:
+            results.append({"section": IMAGES_SEARCH_SECTION, "object": photoset, "kind": "images"})
+    results.sort(key=_result_sort_key, reverse=True)
     return results, counts
 
 

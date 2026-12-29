@@ -193,7 +193,7 @@
         empty.textContent = "شخصی با این نام پیدا نشد.";
         menu.appendChild(empty);
       }
-      if (!exact) {
+      if (!exact && !input.dataset.personNoCreate) {
         addItem({
           label: "ثبت شخص جدید",
           sub: state.results.length
