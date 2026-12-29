@@ -701,6 +701,7 @@ class PersonModuleTests(BaseModuleTestCase):
             reverse("record_create", args=["announcement"]),
             {
                 "violator_name": "شخص جدید ثبت فرم",
+                "person_create": "1",
                 "date": "1403/05/13",
                 "river": "کارون",
                 "utm_x": "456789",

@@ -335,6 +335,10 @@ class Person(models.Model):
 
     full_name = models.CharField("نام کامل شخص", max_length=200, db_index=True)
     normalized_name = models.CharField("نام یکسان‌سازی‌شده", max_length=200, db_index=True, blank=True)
+    father_name = models.CharField("نام پدر", max_length=200, blank=True)
+    national_id = models.CharField(
+        "کد ملی", max_length=10, null=True, blank=True, unique=True, db_index=True
+    )
     description = models.TextField("توضیحات", blank=True)
     created_at = models.DateTimeField("تاریخ ایجاد", auto_now_add=True)
     updated_at = models.DateTimeField("آخرین ویرایش", auto_now=True)

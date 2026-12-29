@@ -72,8 +72,8 @@ class AttachmentAdmin(admin.ModelAdmin):
 
 @admin.register(Person)
 class PersonAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "normalized_name", "created_at")
-    search_fields = ("full_name", "normalized_name")
+    list_display = ("full_name", "father_name", "national_id", "normalized_name", "created_at")
+    search_fields = ("full_name", "normalized_name", "father_name", "national_id")
     readonly_fields = ("normalized_name", "created_at", "updated_at")
 
 

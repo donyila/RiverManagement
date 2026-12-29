@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, ProtectedError
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -62,6 +62,35 @@ def _accessible_section_meta(user) -> list[dict]:
             }
         )
     return items
+
+
+@login_required
+def person_search(request):
+    """جست‌وجوی سمت سرور اشخاص فقط بر اساس نام برای Autocomplete فرم‌ها."""
+    if not request.user.can_access(SECTION_KEY):
+        return JsonResponse(
+            {"ok": False, "error": "شما به بخش اشخاص دسترسی ندارید.", "results": []}, status=403
+        )
+    query = (request.GET.get("q") or "").strip()[:200]
+    normalized_length = len(person_service.normalize_person_name(query))
+    if normalized_length < person_service.MIN_SEARCH_LENGTH:
+        return JsonResponse(
+            {
+                "ok": True,
+                "results": [],
+                "min_length": person_service.MIN_SEARCH_LENGTH,
+                "message": "برای جست‌وجو حداقل ۳ حرف وارد کنید.",
+            }
+        )
+    results = person_service.search_persons(query, limit=person_service.SEARCH_RESULT_LIMIT)
+    return JsonResponse(
+        {
+            "ok": True,
+            "results": results,
+            "min_length": person_service.MIN_SEARCH_LENGTH,
+            "message": "" if results else "شخصی با این نام پیدا نشد",
+        }
+    )
 
 
 @login_required
@@ -407,10 +436,21 @@ def person_merge(request):
                 obj=target,
                 description=f"ادغام شخص «{source.full_name}» در «{target.full_name}»؛ جابه‌جایی {sum(moved.values())} سابقه",
             )
+            record_count = sum(
+                count for key, count in moved.items() if isinstance(count, int) and not isinstance(count, bool)
+            )
+            details = []
+            if moved.get("father_name_transferred"):
+                details.append("نام پدر منتقل شد")
+            if moved.get("national_id_transferred"):
+                details.append("کد ملی منتقل شد")
+            if moved.get("national_id_conflict"):
+                details.append("کد ملی شخص اصلی حفظ شد (تعارض کد ملی)")
+            suffix = f" — {'؛ '.join(details)}" if details else ""
             messages.success(
                 request,
                 f"شخص «{source.full_name}» در «{target.full_name}» ادغام شد؛ "
-                f"{sum(moved.values())} سابقه منتقل شد و هیچ سابقه یا فایلی حذف نشد.",
+                f"{record_count} سابقه منتقل شد و هیچ سابقه یا فایلی حذف نشد.{suffix}",
             )
             return redirect("persons_detail", pk=target.pk)
         messages.error(request, "ادغام انجام نشد؛ خطاهای فرم را اصلاح کنید.")

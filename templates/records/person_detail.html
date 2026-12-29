@@ -23,6 +23,8 @@
   <div class="card-body">
     <div class="detail-grid">
       <div class="detail-item"><span class="label">نام کامل</span><span class="value">{{ person.full_name }}</span></div>
+      <div class="detail-item"><span class="label">نام پدر</span><span class="value">{% if person.father_name %}{{ person.father_name }}{% else %}<span class="text-muted">—</span>{% endif %}</span></div>
+      <div class="detail-item"><span class="label">کد ملی</span><span class="value">{% if person.national_id %}<span class="num">{{ person.national_id|fa }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</span></div>
       <div class="detail-item"><span class="label">تاریخ ایجاد رکورد</span><span class="value">{{ person.created_at|jalali_dt }}</span></div>
       <div class="detail-item"><span class="label">کاربر ایجادکننده</span><span class="value">{{ person.created_by.display_name|default:"—" }}</span></div>
       <div class="detail-item"><span class="label">آخرین ویرایش</span><span class="value">{{ person.updated_at|jalali_dt }}</span></div>

@@ -14,7 +14,15 @@ from apps.core.jalali import normalize_persian_text, to_jalali
 
 from . import models
 from .forms import JalaliDateField, existing_values
-from .persons import find_similar_persons, resolve_person
+from .persons import (
+    NATIONAL_ID_DUPLICATE_ERROR,
+    NATIONAL_ID_FORMAT_ERROR,
+    NATIONAL_ID_INVALID_ERROR,
+    find_similar_persons,
+    normalize_national_id,
+    resolve_person,
+    validate_national_id,
+)
 
 
 class PersonForm(forms.ModelForm):
@@ -28,9 +36,19 @@ class PersonForm(forms.ModelForm):
 
     class Meta:
         model = models.Person
-        fields = ["full_name", "description"]
+        fields = ["full_name", "father_name", "national_id", "description"]
         widgets = {
             "full_name": forms.TextInput(attrs={"placeholder": "نام و نام خانوادگی کامل"}),
+            "father_name": forms.TextInput(attrs={"placeholder": "نام پدر (اختیاری)"}),
+            "national_id": forms.TextInput(
+                attrs={
+                    "placeholder": "کد ملی ۱۰ رقمی (اختیاری)",
+                    "dir": "ltr",
+                    "inputmode": "numeric",
+                    "maxlength": "10",
+                    "autocomplete": "off",
+                }
+            ),
             "description": forms.Textarea(attrs={"rows": 3, "placeholder": "توضیحات اختیاری"}),
         }
         error_messages = {
@@ -55,6 +73,28 @@ class PersonForm(forms.ModelForm):
         if not name:
             raise forms.ValidationError("وارد کردن نام شخص الزامی است.")
         return name
+
+    def clean_father_name(self):
+        return normalize_persian_text(self.cleaned_data.get("father_name") or "")
+
+    def clean_national_id(self):
+        raw = self.cleaned_data.get("national_id")
+        if not normalize_national_id(raw):
+            return None
+        try:
+            value = validate_national_id(raw)
+        except ValueError as exc:
+            message = str(exc)
+            if message == NATIONAL_ID_FORMAT_ERROR:
+                raise forms.ValidationError(NATIONAL_ID_FORMAT_ERROR)
+            raise forms.ValidationError(NATIONAL_ID_INVALID_ERROR)
+        if value:
+            queryset = models.Person.objects.filter(national_id=value)
+            if self.instance and self.instance.pk:
+                queryset = queryset.exclude(pk=self.instance.pk)
+            if queryset.exists():
+                raise forms.ValidationError(NATIONAL_ID_DUPLICATE_ERROR)
+        return value
 
     def clean(self):
         cleaned = super().clean()

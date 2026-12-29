@@ -21,6 +21,7 @@ urlpatterns = [
     # ماژول اشخاص
     path("persons/", persons_views.persons_list, name="persons_list"),
     path("persons/add/", persons_views.person_create, name="person_create"),
+    path("persons/search/", persons_views.person_search, name="person_search"),
     path("persons/merge/", persons_views.person_merge, name="person_merge"),
     path("persons/<int:pk>/", persons_views.persons_detail, name="persons_detail"),
     path("persons/<int:pk>/edit/", persons_views.person_update, name="person_update"),

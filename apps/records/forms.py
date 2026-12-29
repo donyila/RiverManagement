@@ -6,6 +6,8 @@ from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.urls import reverse
 
 from apps.core.constants import (
     JUDICIAL_OTHER_LABEL,
@@ -215,29 +217,51 @@ class BaseRecordForm(forms.ModelForm):
         self._apply_bootstrap()
 
     def _setup_person_field(self):
-        """افزودن فیلد انتخاب شخص مرکزی به فرم‌های دارای نام شخص."""
+        """تبدیل فیلد نام به ورودی یکپارچه با جست‌وجوی خودکار اشخاص.
+
+        فیلد مستقل «شخص» از رابط کاربری حذف می‌شود و فقط شناسه Person در یک
+        فیلد مخفی نگه داشته می‌شود. فیلدهای مخفی person_create و person_selected
+        تصمیم صریح کاربر (ثبت شخص جدید یا انتخاب از پیشنهادها) را منتقل می‌کنند.
+        """
         name_field = self.PERSON_NAME_FIELD
         if not name_field:
             return
         from .models import Person
 
         person_field = forms.ModelChoiceField(
-            queryset=Person.objects.order_by("full_name"),
+            queryset=Person.objects.all(),
             required=False,
-            label="شخص (انتخاب از فهرست اشخاص)",
-            widget=forms.Select(
-                attrs={"data-person-select": "1", "data-person-target": name_field}
-            ),
-            help_text=(
-                "اگر شخص قبلاً در فهرست اشخاص وجود دارد انتخاب کنید؛ در غیر این صورت "
-                "نام را در فیلد نام وارد کنید تا شخص جدید ساخته و متصل شود."
-            ),
+            label="شناسه شخص",
+            widget=forms.HiddenInput(attrs={"data-person-id": "1"}),
         )
         if self.instance and self.instance.pk and getattr(self.instance, "person_id", None):
             person_field.initial = self.instance.person_id
         self.fields["person"] = person_field
-        self.fields[name_field].required = False
-        self.order_fields(["person"] + [name for name in self.fields if name != "person"])
+        self.fields["person_create"] = forms.BooleanField(
+            required=False, widget=forms.HiddenInput(attrs={"data-person-create": "1"})
+        )
+        self.fields["person_selected"] = forms.BooleanField(
+            required=False, widget=forms.HiddenInput(attrs={"data-person-selected": "1"})
+        )
+        name = self.fields[name_field]
+        name.required = False
+        attrs = name.widget.attrs
+        attrs.update(
+            {
+                "autocomplete": "off",
+                "data-person-autocomplete": "1",
+                "data-person-search-url": reverse("person_search"),
+                "data-person-hidden": "id_person",
+                "data-person-create-input": "id_person_create",
+                "data-person-selected-input": "id_person_selected",
+                "aria-autocomplete": "list",
+                "aria-expanded": "false",
+                "role": "combobox",
+            }
+        )
+        if self.instance and self.instance.pk and getattr(self.instance, "person_id", None):
+            attrs["data-person-initial-name"] = self.instance.person.full_name
+            attrs["data-person-initial-id"] = str(self.instance.person_id)
 
     def _normalize_numeric_fields(self):
         """تبدیل ارقام فارسی و جداکننده‌ها پیش از اعتبارسنجی فیلدهای عددی."""
@@ -278,6 +302,8 @@ class BaseRecordForm(forms.ModelForm):
                 continue
             if isinstance(widget, forms.CheckboxSelectMultiple):
                 continue
+            if isinstance(widget, forms.HiddenInput):
+                continue
             css = widget.attrs.get("class", "")
             kind = " form-select" if isinstance(widget, forms.Select) else " form-control"
             if kind.strip() not in css:
@@ -307,13 +333,67 @@ class BaseRecordForm(forms.ModelForm):
                 cleaned[field_name] = normalize_persian_text(value)
         name_field = self.PERSON_NAME_FIELD
         if name_field:
-            person = cleaned.get("person")
-            typed_name = (cleaned.get(name_field) or "").strip()
-            if person is not None:
-                cleaned[name_field] = person.full_name
-            elif not typed_name:
-                self.add_error(name_field, "این فیلد الزامی است.")
+            self._resolve_person_choice(cleaned, name_field)
         return cleaned
+
+    def _resolve_person_choice(self, cleaned, name_field):
+        """تعیین شخص مرتبط با رکورد بدون تغییر خودکار نام یا ساخت خودکار شخص."""
+        from .persons import find_person_by_name
+
+        person = cleaned.get("person")
+        # متن نمایشی نام دست‌نخورده می‌ماند؛ یکسان‌سازی فقط برای مقایسه و اتصال است
+        typed_name = (cleaned.get(name_field) or "").strip()
+        create_new = bool(cleaned.get("person_create"))
+        selected = bool(cleaned.get("person_selected"))
+        instance = self.instance
+        is_edit = bool(instance and instance.pk)
+        instance_person = instance.person if (is_edit and getattr(instance, "person_id", None)) else None
+        self._resolved_person = None
+        self._new_person_name = ""
+
+        if selected and person is not None:
+            # انتخاب صریح از پیشنهادها: نام نمایشی با نام پرونده شخص هم‌خوان می‌شود
+            cleaned[name_field] = person.full_name
+            self._resolved_person = person
+            return
+
+        if create_new and typed_name:
+            # ثبت شخص جدید فقط با اقدام صریح کاربر و در تراکنش ذخیره فرم
+            existing = find_person_by_name(typed_name)
+            if existing is not None:
+                # نام دقیقاً یکسان از قبل وجود دارد؛ از تکرار جلوگیری می‌شود
+                self._resolved_person = existing
+            else:
+                self._new_person_name = typed_name
+            cleaned[name_field] = typed_name
+            return
+
+        if person is not None:
+            self._resolved_person = person
+            if not typed_name:
+                cleaned[name_field] = person.full_name
+            elif not is_edit:
+                cleaned[name_field] = person.full_name
+            else:
+                # در ویرایش، اگر نام متنی با نام شخص تفاوت دارد بدون تصمیم صریح بازنویسی نمی‌شود
+                cleaned[name_field] = typed_name
+            return
+
+        if not typed_name:
+            if instance_person is not None:
+                self._resolved_person = instance_person
+                cleaned[name_field] = instance_person.full_name
+                return
+            self.add_error(name_field, "این فیلد الزامی است.")
+            return
+
+        cleaned[name_field] = typed_name
+        exact = find_person_by_name(typed_name)
+        if exact is not None:
+            self._resolved_person = exact
+        elif instance_person is not None:
+            # ویرایش رکورد متصل: ارتباط قبلی بدون تصمیم صریح حفظ می‌شود
+            self._resolved_person = instance_person
 
     def clean_files(self):
         files = self.cleaned_data.get("files") or []
@@ -334,12 +414,26 @@ class BaseRecordForm(forms.ModelForm):
             user = getattr(self, "current_user", None)
             record.created_by = user
         record.updated_by = getattr(self, "current_user", None)
+        new_name = ""
         if self.PERSON_NAME_FIELD:
-            person = self.cleaned_data.get("person")
-            if person is not None:
+            # تصمیم شخص در فرم نهایی شده است؛ اتصال خودکار بر اساس متن نام انجام نشود
+            record._person_locked = True
+            person = getattr(self, "_resolved_person", None)
+            new_name = getattr(self, "_new_person_name", "")
+            if new_name:
+                record.person = None
+            elif person is not None:
                 record.person = person
+            else:
+                record.person = None
         if commit:
-            record.save()
+            # ساخت شخص جدید و ذخیره رکورد در یک تراکنش امن
+            with transaction.atomic():
+                if new_name:
+                    from .persons import resolve_person
+
+                    record.person = resolve_person(new_name)
+                record.save()
         return record
 
 

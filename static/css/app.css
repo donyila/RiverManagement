@@ -399,6 +399,37 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--brand-dark); }
 }
 .person-section-card .badge-soft { white-space: nowrap; }
 
+/* ------------------------------------------------------- Autocomplete شخص */
+.person-autocomplete-wrap { position: relative; }
+.person-autocomplete-menu {
+  position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 1085;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(22, 59, 69, .16); padding: 6px; direction: rtl;
+  max-height: 320px; overflow-y: auto;
+}
+.person-autocomplete-menu[hidden] { display: none; }
+.person-ac-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  width: 100%; border: none; background: transparent; text-align: start;
+  padding: 8px 10px; border-radius: 9px; cursor: pointer; color: var(--text);
+  font-family: inherit; font-size: .86rem;
+}
+.person-ac-item:hover, .person-ac-item.active { background: #e6f2f4; }
+.person-ac-name { font-weight: 600; color: var(--brand-dark); }
+.person-ac-sub { font-size: .74rem; color: var(--muted); }
+.person-ac-icon {
+  display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 6px; background: #e6f2f4; color: var(--brand); font-weight: 700;
+}
+.person-ac-create { border-top: 1px solid var(--border); margin-top: 4px; border-radius: 0 0 9px 9px; }
+.person-ac-message { padding: 8px 10px; font-size: .8rem; color: var(--muted); }
+.person-ac-message.person-ac-error { color: var(--danger); }
+.person-ac-warning {
+  margin: 4px 6px; padding: 7px 9px; border-radius: 8px;
+  background: #fff6e0; color: #7a5600; font-size: .76rem;
+}
+.person-autocomplete-status { margin-top: .35rem; min-height: 1rem; }
+
 /* --------------------------------------------------------------- Lightbox */
 .lightbox { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; }
 .lightbox[hidden] { display: none; }

@@ -60,7 +60,8 @@
     <div class="card-body">
       <div class="row g-2">
         {% for field in form %}
-          {% if field.name == "river" %}
+          {% if field.is_hidden %}{{ field }}
+          {% elif field.name == "river" %}
             <div class="col-12 col-md-6">
               {% include "partials/_field.html" with field=field %}
               <div class="other-field">
@@ -149,6 +150,7 @@
 
 {% block extra_js %}
 {% load static %}
+{% if form.person %}<script src="{% static 'js/person_autocomplete.js' %}"></script>{% endif %}
 {% if section_key == "visit" %}<script src="{% static 'js/visit_pdf.js' %}"></script>{% endif %}
 {% if section_key == "samab" %}<script src="{% static 'js/samab_pdf.js' %}"></script>{% endif %}
 {% endblock %}
