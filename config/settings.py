@@ -151,6 +151,44 @@ MAX_ATTACHMENT_SIZE_MB = int(os.getenv("MAX_ATTACHMENT_SIZE_MB", "10"))
 MAX_ATTACHMENT_SIZE = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024
 ATTACHMENT_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png"]
 
+# ---------------------------------------------------- فایل‌های پیوست اشخاص
+MAX_PERSON_FILE_SIZE_MB = int(os.getenv("MAX_PERSON_FILE_SIZE_MB", "20"))
+MAX_PERSON_FILE_SIZE = MAX_PERSON_FILE_SIZE_MB * 1024 * 1024
+PERSON_FILE_EXTENSIONS = [
+    "dwg",
+    "dxf",
+    "kmz",
+    "kml",
+    "pdf",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "ppt",
+    "pptx",
+    "txt",
+    "csv",
+    "rtf",
+    "odt",
+    "ods",
+    "jpg",
+    "jpeg",
+    "png",
+    "tif",
+    "tiff",
+    "bmp",
+    "webp",
+    "zip",
+    "rar",
+    "7z",
+    "shp",
+    "dbf",
+    "shx",
+    "prj",
+    "gpx",
+    "geojson",
+]
+
 # ------------------------------------------------------------- ماژول تصاویر
 MAX_IMAGE_SIZE_MB = int(os.getenv("MAX_IMAGE_SIZE_MB", "5"))
 MAX_IMAGE_SIZE = MAX_IMAGE_SIZE_MB * 1024 * 1024

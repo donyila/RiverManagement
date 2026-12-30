@@ -30,7 +30,7 @@
 </div>
 {% endif %}
 
-<form method="post" data-loading="true">
+<form method="post" enctype="multipart/form-data" data-loading="true" id="personForm">
   {% csrf_token %}
   <div class="card">
     <div class="card-header">اطلاعات شخص</div>
@@ -50,9 +50,64 @@
       </div>
     </div>
   </div>
+
+  <div class="card mt-3">
+    <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+      <span>فایل‌های پیوست پرونده شخص</span>
+      <span class="help-inline">حداکثر حجم هر فایل: {{ max_person_file_size_mb|fa }} مگابایت</span>
+    </div>
+    <div class="card-body">
+      {% if is_update and existing_person_files %}
+        <div class="mb-3">
+          <div class="form-label">فایل‌های بارگذاری‌شده قبلی (برای حذف، علامت بزنید)</div>
+          <div class="help-inline mb-2">فایل‌های موجود با افزودن فایل جدید حفظ می‌شوند؛ فقط فایل‌های علامت‌خورده پس از تأیید شما حذف می‌شوند.</div>
+          <div class="row g-2">
+            {% for item in existing_person_files %}
+              <div class="col-12">
+                <div class="existing-photo-card">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="badge-soft">{{ item.extension_display }}</span>
+                    <span class="fw-semibold small text-break">{{ item.original_name }}</span>
+                    <span class="help-inline">{{ item.get_category_display }} — {{ item.size_display }} — {{ item.uploaded_at|jalali_dt }}</span>
+                    <a href="{% url 'person_file_download' person.pk item.pk %}" class="btn btn-sm btn-outline-secondary ms-auto">دانلود</a>
+                  </div>
+                  <div class="small text-muted mb-2">{% if item.description %}توضیحات: {{ item.description|linebreaksbr }}{% else %}<span class="text-muted">بدون توضیحات</span>{% endif %}</div>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="remove_person_files" value="{{ item.pk }}" id="remove_person_file_{{ item.pk }}" data-remove-existing-file="1">
+                    <label class="form-check-label small text-danger" for="remove_person_file_{{ item.pk }}">حذف این فایل</label>
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="image-dropzone" data-person-files-zone
+           data-max-mb="{{ max_person_file_size_mb }}"
+           data-allowed="{{ allowed_person_file_extensions }}"
+           tabindex="0" role="button">
+        <input type="file" name="person_files" id="id_person_files" multiple class="d-none"
+               accept="{{ allowed_person_file_accept }}">
+        <div class="image-dropzone-title">فایل‌ها را اینجا رها کنید یا برای انتخاب کلیک کنید</div>
+        <div class="help-inline">فرمت‌های مجاز: {{ allowed_person_file_formats }} — انتخاب چند فایل هم‌زمان و افزودن تدریجی مجاز است</div>
+      </div>
+      <div class="mt-2 small text-muted" data-person-files-status></div>
+      <div class="alert alert-danger mt-2" data-person-files-error hidden></div>
+      <div class="row g-3 mt-1" data-person-files-preview></div>
+      <div class="help-inline mt-2">
+        فایل‌های DWG و DXF در دسته «فایل‌های اتوکد»، فایل‌های KMZ و KML در دسته «فایل‌های Google Earth» و سایر فایل‌ها در «سایر مستندات» قرار می‌گیرند.
+      </div>
+    </div>
+  </div>
+
   <div class="d-flex gap-2 mt-3">
     <button type="submit" class="btn btn-primary px-4">ذخیره اطلاعات</button>
     <a href="{% if is_update and person %}{% url 'persons_detail' person.pk %}{% else %}{% url 'persons_list' %}{% endif %}" class="btn btn-outline-secondary">انصراف</a>
   </div>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'js/person_files.js' %}"></script>
 {% endblock %}

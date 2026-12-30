@@ -1,25 +1,28 @@
 """ماژول مرکزی اشخاص: فهرست، پرونده تجمیعی، سوابق هر بخش، خروجی‌ها و ادغام."""
 from __future__ import annotations
 
+import mimetypes
 from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, ProtectedError
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from apps.core.models import AuditLog, log_action
 
 from . import images as image_service
+from . import person_files as person_file_service
 from . import persons as person_service
 from .exports import build_section_workbook
 from .person_archive import EmptyPersonArchive, build_person_archive_response
-from .models import Person, Photo, PhotoSet
+from .models import PERSON_FILE_CATEGORIES, Person, PersonFile, Photo, PhotoSet
 from .module_forms import PersonForm, PersonMergeForm
 from .registry import SECTIONS, get_section
 from .search import persian_regex
@@ -189,6 +192,18 @@ def persons_detail(request, pk):
         for item in photo_sets:
             item.cover_photo = cover_map.get(item.pk)
         accessible_total += len(photo_sets)
+    person_files = list(
+        person.files.select_related("uploaded_by").order_by("uploaded_at", "id")
+    )
+    person_file_groups = [
+        {
+            "key": category,
+            "label": label,
+            "files": [item for item in person_files if item.category == category],
+        }
+        for category, label in PERSON_FILE_CATEGORIES
+    ]
+    person_file_groups = [group for group in person_file_groups if group["files"]]
     context = {
         "page_title": f"پرونده شخص: {person.full_name}",
         "full_export_url": reverse("person_export_full", args=[person.pk]),
@@ -197,6 +212,8 @@ def persons_detail(request, pk):
         "counts": counts,
         "sections": sections,
         "photo_sets": photo_sets,
+        "person_files": person_files,
+        "person_file_groups": person_file_groups,
         "accessible_total": accessible_total,
         "can_edit": request.user.can_edit_section(SECTION_KEY),
         "can_delete": request.user.can_delete_section(SECTION_KEY),
@@ -324,6 +341,38 @@ def person_export(request, pk, section):
     return response
 
 
+def _person_file_context(person=None, extra=None) -> dict:
+    """اطلاعات مشترک بخش فایل‌های پیوست در فرم ثبت/ویرایش شخص."""
+    context = {
+        "max_person_file_size_mb": settings.MAX_PERSON_FILE_SIZE_MB,
+        "allowed_person_file_formats": person_file_service.allowed_formats_label(),
+        "allowed_person_file_extensions": ",".join(sorted(person_file_service.allowed_extensions())),
+        "allowed_person_file_accept": ",".join(
+            f".{ext}" for ext in sorted(person_file_service.allowed_extensions())
+        ),
+        "existing_person_files": list(person.files.order_by("uploaded_at", "id")) if person else [],
+        "person_file_categories": PERSON_FILE_CATEGORIES,
+    }
+    if extra:
+        context.update(extra)
+    return context
+
+
+def _validate_new_person_files(request) -> tuple[list, list[str], list[str]]:
+    """خواندن و اعتبارسنجی فایل‌های جدید و توضیحات مستقل هر فایل."""
+    files = request.FILES.getlist("person_files")
+    descriptions = request.POST.getlist("file_descriptions")
+    errors: list[str] = []
+    if len(descriptions) < len(files):
+        descriptions.extend([""] * (len(files) - len(descriptions)))
+    for uploaded in files:
+        try:
+            person_file_service.validate_person_file(uploaded)
+        except ValidationError as exc:
+            errors.extend(exc.messages)
+    return files, descriptions[: len(files)], errors
+
+
 @login_required
 def person_create(request):
     denied = _require_access(request)
@@ -331,31 +380,50 @@ def person_create(request):
         return denied
     _require_edit(request)
     form = PersonForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        person = form.save(commit=False)
-        person.created_by = request.user
-        person.save()
-        log_action(
-            request,
-            AuditLog.Action.CREATE,
-            section=SECTION_KEY,
-            obj=person,
-            description="ثبت شخص جدید",
-        )
-        messages.success(request, f"شخص «{person.full_name}» با موفقیت ثبت شد.")
-        return redirect("persons_detail", pk=person.pk)
-    if request.method == "POST" and form.errors:
+    new_files: list = []
+    file_descriptions: list[str] = []
+    file_errors: list[str] = []
+    if request.method == "POST":
+        new_files, file_descriptions, file_errors = _validate_new_person_files(request)
+        for error in file_errors:
+            form.add_error(None, error)
+    if request.method == "POST" and form.is_valid() and not file_errors:
+        try:
+            with transaction.atomic():
+                person = form.save(commit=False)
+                person.created_by = request.user
+                person.save()
+                person_file_service.save_person_files(
+                    person, new_files, file_descriptions, request.user
+                )
+        except ValidationError as exc:
+            for error in exc.messages:
+                form.add_error(None, error)
+            messages.error(request, "فرم دارای خطاست؛ لطفاً موارد مشخص‌شده را اصلاح کنید.")
+        else:
+            log_action(
+                request,
+                AuditLog.Action.CREATE,
+                section=SECTION_KEY,
+                obj=person,
+                description="ثبت شخص جدید" + (f" با {len(new_files)} فایل پیوست" if new_files else ""),
+            )
+            messages.success(request, f"شخص «{person.full_name}» با موفقیت ثبت شد.")
+            return redirect("persons_detail", pk=person.pk)
+    elif request.method == "POST" and (form.errors or file_errors):
         messages.error(request, "فرم دارای خطاست؛ لطفاً موارد مشخص‌شده را اصلاح کنید.")
     return render(
         request,
         "records/person_form.html",
-        {
-            "page_title": "ثبت شخص جدید",
-            "active_nav": SECTION_KEY,
-            "form": form,
-            "is_update": False,
-            "similar_persons": form.similar_persons,
-        },
+        _person_file_context(
+            extra={
+                "page_title": "ثبت شخص جدید",
+                "active_nav": SECTION_KEY,
+                "form": form,
+                "is_update": False,
+                "similar_persons": form.similar_persons,
+            }
+        ),
     )
 
 
@@ -367,31 +435,81 @@ def person_update(request, pk):
     _require_edit(request)
     person = get_object_or_404(Person, pk=pk)
     form = PersonForm(request.POST or None, instance=person)
-    if request.method == "POST" and form.is_valid():
-        person = form.save()
-        log_action(
-            request,
-            AuditLog.Action.UPDATE,
-            section=SECTION_KEY,
-            obj=person,
-            description="ویرایش اطلاعات شخص",
-        )
-        messages.success(request, "اطلاعات شخص به‌روزرسانی شد.")
-        return redirect("persons_detail", pk=person.pk)
-    if request.method == "POST" and form.errors:
+    new_files: list = []
+    file_descriptions: list[str] = []
+    file_errors: list[str] = []
+    if request.method == "POST":
+        new_files, file_descriptions, file_errors = _validate_new_person_files(request)
+        for error in file_errors:
+            form.add_error(None, error)
+    if request.method == "POST" and form.is_valid() and not file_errors:
+        remove_ids = []
+        for raw_id in request.POST.getlist("remove_person_files"):
+            try:
+                remove_ids.append(int(raw_id))
+            except (TypeError, ValueError):
+                continue
+        try:
+            with transaction.atomic():
+                person = form.save()
+                person_file_service.save_person_files(
+                    person, new_files, file_descriptions, request.user
+                )
+                if remove_ids:
+                    person.files.filter(pk__in=remove_ids).delete()
+        except ValidationError as exc:
+            for error in exc.messages:
+                form.add_error(None, error)
+            messages.error(request, "فرم دارای خطاست؛ لطفاً موارد مشخص‌شده را اصلاح کنید.")
+        else:
+            log_action(
+                request,
+                AuditLog.Action.UPDATE,
+                section=SECTION_KEY,
+                obj=person,
+                description="ویرایش اطلاعات شخص",
+            )
+            messages.success(request, "اطلاعات شخص به‌روزرسانی شد.")
+            return redirect("persons_detail", pk=person.pk)
+    elif request.method == "POST" and (form.errors or file_errors):
         messages.error(request, "فرم دارای خطاست؛ لطفاً موارد مشخص‌شده را اصلاح کنید.")
     return render(
         request,
         "records/person_form.html",
-        {
-            "page_title": f"ویرایش شخص {person.full_name}",
-            "active_nav": SECTION_KEY,
-            "form": form,
-            "is_update": True,
-            "person": person,
-            "similar_persons": form.similar_persons,
-        },
+        _person_file_context(
+            person,
+            extra={
+                "page_title": f"ویرایش شخص {person.full_name}",
+                "active_nav": SECTION_KEY,
+                "form": form,
+                "is_update": True,
+                "person": person,
+                "similar_persons": form.similar_persons,
+            },
+        ),
     )
+
+
+@login_required
+def person_file_download(request, pk, file_pk):
+    """دانلود امن فایل پیوست شخص با کنترل دسترسی و تطابق شناسه شخص و فایل."""
+    denied = _require_access(request)
+    if denied:
+        return denied
+    person = get_object_or_404(Person, pk=pk)
+    person_file = get_object_or_404(PersonFile, pk=file_pk, person=person)
+    try:
+        file_handle = person_file.file.open("rb")
+    except (FileNotFoundError, OSError, ValueError):
+        raise Http404("فایل روی سرور یافت نشد.")
+    content_type = (
+        mimetypes.guess_type(person_file.original_name)[0] or "application/octet-stream"
+    )
+    response = FileResponse(file_handle, as_attachment=True, filename=person_file.original_name)
+    response["Content-Type"] = content_type
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required

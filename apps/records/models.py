@@ -371,6 +371,96 @@ class Person(models.Model):
         return jalali_str(self.created_at)
 
 
+# ------------------------------------------------------- فایل‌های پیوست شخص
+PERSON_FILE_CATEGORY_AUTOCAD = "autocad"
+PERSON_FILE_CATEGORY_GOOGLE_EARTH = "google_earth"
+PERSON_FILE_CATEGORY_DOCUMENTS = "documents"
+PERSON_FILE_CATEGORIES = [
+    (PERSON_FILE_CATEGORY_AUTOCAD, "فایل‌های اتوکد"),
+    (PERSON_FILE_CATEGORY_GOOGLE_EARTH, "فایل‌های Google Earth"),
+    (PERSON_FILE_CATEGORY_DOCUMENTS, "سایر مستندات"),
+]
+PERSON_FILE_CATEGORY_EXTENSIONS = {
+    PERSON_FILE_CATEGORY_AUTOCAD: {"dwg", "dxf"},
+    PERSON_FILE_CATEGORY_GOOGLE_EARTH: {"kmz", "kml"},
+}
+
+
+def person_file_category(extension: str) -> str:
+    """تعیین دسته فایل فقط بر اساس پسوند (سمت سرور) — پیش‌فرض: سایر مستندات."""
+    ext = (extension or "").lower().lstrip(".")
+    for category, extensions in PERSON_FILE_CATEGORY_EXTENSIONS.items():
+        if ext in extensions:
+            return category
+    return PERSON_FILE_CATEGORY_DOCUMENTS
+
+
+def person_file_upload_to(instance, filename):
+    """مسیر ذخیره‌سازی امن و یکتا مستقل از نام اصلی ارسالی کاربر."""
+    extension = os.path.splitext(filename)[1].lower()
+    if not extension or len(extension) > 12 or not all(ch.isalnum() or ch == "." for ch in extension):
+        extension = ""
+    person_part = instance.person_id or 0
+    return f"person_files/{person_part}/{date.today():%Y/%m}/{uuid.uuid4().hex}{extension}"
+
+
+class PersonFile(models.Model):
+    """یک فایل پیوست متعلق به پرونده شخص با دسته و توضیحات مستقل."""
+
+    person = models.ForeignKey(
+        Person,
+        verbose_name="شخص",
+        on_delete=models.CASCADE,
+        related_name="files",
+    )
+    file = models.FileField("فایل", upload_to=person_file_upload_to, max_length=255)
+    original_name = models.CharField("نام اصلی فایل", max_length=255)
+    extension = models.CharField("پسوند", max_length=20)
+    category = models.CharField("دسته فایل", max_length=20, choices=PERSON_FILE_CATEGORIES, db_index=True)
+    description = models.TextField("توضیحات", blank=True)
+    size = models.PositiveBigIntegerField("حجم فایل (بایت)", default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="کاربر بارگذاری‌کننده",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    uploaded_at = models.DateTimeField("تاریخ و زمان بارگذاری", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "فایل پیوست شخص"
+        verbose_name_plural = "فایل‌های پیوست اشخاص"
+        ordering = ["uploaded_at", "id"]
+        indexes = [models.Index(fields=["person", "category"])]
+
+    def __str__(self):
+        return self.original_name
+
+    @property
+    def persian_uploaded_at(self):
+        return jalali_str(self.uploaded_at)
+
+    @property
+    def extension_display(self) -> str:
+        return (self.extension or "").upper()
+
+    @property
+    def size_display(self) -> str:
+        return format_file_size(self.size)
+
+
+def format_file_size(size_value) -> str:
+    """نمایش خوانای حجم فایل."""
+    size = float(size_value or 0)
+    for unit in ["بایت", "کیلوبایت", "مگابایت", "گیگابایت"]:
+        if size < 1024 or unit == "گیگابایت":
+            return f"{size:.0f} {unit}" if unit == "بایت" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} گیگابایت"
+
+
 # ---------------------------------------------------------------------- تصاویر
 def photo_upload_to(instance, filename):
     extension = os.path.splitext(filename)[1].lower()

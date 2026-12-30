@@ -26,7 +26,13 @@ from apps.core.jalali import jalali_str, to_persian_digits
 
 from .exports import BODY_FONT, BORDER, HEADER_FILL, HEADER_FONT, build_section_workbook
 from .images import safe_zip_filename
-from .models import Attachment, PhotoSet
+from .models import (
+    PERSON_FILE_CATEGORY_AUTOCAD,
+    PERSON_FILE_CATEGORY_DOCUMENTS,
+    PERSON_FILE_CATEGORY_GOOGLE_EARTH,
+    Attachment,
+    PhotoSet,
+)
 from .persons import PERSON_SOURCES, records_for_person
 
 # (کلید بخش، نام پوشه در ZIP، پیشوند نام فایل پیوست، عنوان اکسل)
@@ -41,6 +47,13 @@ IMAGES_FOLDER = "تصاویر"
 PHOTO_SET_META_FILE = "اطلاعات مجموعه.xlsx"
 REPORT_FILE = "گزارش خروجی.txt"
 CHUNK_SIZE = 256 * 1024
+
+# (کلید دسته، نام پوشه در ZIP، نام خودکار فایل بدون توضیح)
+PERSON_FILE_ARCHIVE_SPECS = [
+    (PERSON_FILE_CATEGORY_AUTOCAD, "فایلهای اتوکد", "فایل اتوکد"),
+    (PERSON_FILE_CATEGORY_GOOGLE_EARTH, "فایلهای Google Earth", "فایل Google Earth"),
+    (PERSON_FILE_CATEGORY_DOCUMENTS, "سایر مستندات", "سایر مستندات"),
+]
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -164,9 +177,10 @@ def build_person_archive(person, user):
     photosets = []
     if include_images:
         photosets = list(person.photo_sets.prefetch_related("photos").order_by("-date", "-id"))
+    person_files = list(person.files.all().order_by("uploaded_at", "id"))
 
     section_records = {}
-    has_content = bool(photosets)
+    has_content = bool(photosets or person_files)
     for key, _folder, _prefix in sections:
         queryset = records_for_person(person, key)
         if queryset is None:
@@ -215,6 +229,39 @@ def build_person_archive(person, user):
                     )
                     _write_file_stream(
                         archive, f"{folder_name}/{entry_name}", attachment.file, missing, label
+                    )
+
+            # فایل‌های پیوست شخص؛ فقط پوشه‌های دارای فایل ساخته می‌شوند و خواندن صرف است
+            for category, folder_label, default_base in PERSON_FILE_ARCHIVE_SPECS:
+                category_files = [item for item in person_files if item.category == category]
+                if not category_files:
+                    continue
+                files_folder = _clean_component(folder_label, category)
+                used_files: set[str] = set()
+                auto_counter = 0
+                for person_file in category_files:
+                    extension = (
+                        person_file.extension
+                        or os.path.splitext(person_file.original_name or "")[1].lstrip(".")
+                    ).lower()
+                    suffix = f".{extension}" if extension else ""
+                    description = _clean_component(person_file.description, "")
+                    if description:
+                        base = description
+                        if suffix and base.lower().endswith(suffix.lower()):
+                            base = base[: -len(suffix)]
+                        base = _clean_component(base, default_base)
+                    else:
+                        auto_counter += 1
+                        number = to_persian_digits(auto_counter)
+                        base = _clean_component(f"{default_base} {number}", default_base)
+                    entry_name = _unique_name(base + suffix, used_files)
+                    label = (
+                        f"{files_folder} — فایل «{person_file.original_name}» "
+                        f"(شناسه {person_file.pk}) یافت نشد."
+                    )
+                    _write_file_stream(
+                        archive, f"{files_folder}/{entry_name}", person_file.file, missing, label
                     )
 
             if include_images and photosets:
